@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0d10" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Sify 360° Proctor" />
+  <!-- Link to the PWA manifest so Android Chrome recognises this page is within
+       the installed app's scope and may offer "Open in app". -->
+  <link rel="manifest" href="/360poc/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/360poc/apple-touch-icon.png" />
+  <title>Sify 360° Proctor — Install</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0b0d10;
+      --surface:   #141720;
+      --surface-2: #1e2230;
+      --border:    rgba(255,255,255,.08);
+      --text:      #e8eaf0;
+      --muted:     #7b8196;
+      --green:     #9dc514;
+      --green-dim: rgba(157,197,20,.15);
+      --err:       #e74c3c;
+      --radius:    14px;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 24px 16px 40px;
+      min-height: 100dvh;
+    }
+
+    header {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 24px;
+    }
+
+    .logo-mark {
+      width: 32px; height: 32px;
+      background: var(--green);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; font-weight: 900; color: #0b0d10;
+      flex-shrink: 0;
+    }
+
+    header span { font-size: 16px; font-weight: 600; }
+
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .app-brand {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 4px;
+    }
+
+    .app-icon {
+      width: 80px; height: 80px;
+      border-radius: 20px;
+      background: var(--green-dim);
+      border: 1px solid var(--green);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 40px;
+    }
+
+    .app-icon img {
+      width: 80px; height: 80px;
+      border-radius: 20px;
+      display: block;
+    }
+
+    .app-brand h1 { font-size: 18px; font-weight: 700; text-align: center; }
+    .app-brand p  { font-size: 13px; color: var(--muted); text-align: center; }
+
+    hr { border: none; border-top: 1px solid var(--border); }
+
+    h2 { font-size: 15px; font-weight: 600; }
+
+    ol.steps {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 0;
+    }
+
+    ol.steps li {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .step-num {
+      min-width: 26px; height: 26px;
+      background: var(--green-dim);
+      border: 1px solid var(--green);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 700; color: var(--green);
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .step-text { font-size: 14px; line-height: 1.5; }
+    .step-text strong { color: var(--text); }
+    .step-text .icon {
+      display: inline-block;
+      font-size: 16px;
+      vertical-align: middle;
+      margin: 0 2px;
+    }
+
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 13px 20px;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      background: var(--green);
+      color: #0b0d10;
+      transition: opacity .15s;
+    }
+    .btn:active { opacity: .8; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .note {
+      font-size: 13px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    .note a {
+      color: var(--green);
+      text-decoration: none;
+    }
+
+    /* Hidden by default; JS shows the right section */
+    .section { display: none; }
+    .section.visible { display: contents; }
+
+    #installed-msg {
+      display: none;
+      font-size: 14px;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo-mark">S</div>
+    <span>Sify 360° Proctor</span>
+  </header>
+
+  <div class="card">
+
+    <!-- Branding -->
+    <div class="app-brand">
+      <div class="app-icon">
+        <img src="/360poc/icon-192.png" alt="Sify 360 Proctor icon"
+             onerror="this.style.display='none';this.parentElement.textContent='📷'" />
+      </div>
+      <h1>Sify 360° Proctor</h1>
+      <p>Secondary camera app for online exam proctoring</p>
+    </div>
+
+    <hr />
+
+    <!-- Android instructions -->
+    <div id="android-section" class="section">
+      <h2>Install on Android</h2>
+      <ol class="steps">
+        <li>
+          <div class="step-num">1</div>
+          <div class="step-text">
+            Tap the <strong>Install App</strong> button below, or open Chrome's menu
+            <span class="icon">⋮</span> and tap <strong>Add to Home screen</strong>.
+          </div>
+        </li>
+        <li>
+          <div class="step-num">2</div>
+          <div class="step-text">
+            Tap <strong>Install</strong> in the prompt that appears.
+          </div>
+        </li>
+        <li>
+          <div class="step-num">3</div>
+          <div class="step-text">
+            Open the <strong>Sify 360° Proctor</strong> icon from your home screen
+            to launch the app.
+          </div>
+        </li>
+      </ol>
+      <!-- Shown when beforeinstallprompt is available -->
+      <button id="install-btn" class="btn" style="display:none">
+        ⬇ Install App
+      </button>
+      <!-- Shown when PWA is already installed (beforeinstallprompt didn't fire) -->
+      <p id="installed-msg">
+        App already installed — open it from your <strong>home screen</strong>.
+      </p>
+    </div>
+
+    <!-- iOS instructions -->
+    <div id="ios-section" class="section">
+      <h2>Install on iPhone / iPad</h2>
+      <ol class="steps">
+        <li>
+          <div class="step-num">1</div>
+          <div class="step-text">
+            Tap the <strong>Share</strong> button <span class="icon">⬆</span> at the
+            bottom of Safari.
+          </div>
+        </li>
+        <li>
+          <div class="step-num">2</div>
+          <div class="step-text">
+            Scroll down and tap <strong>Add to Home Screen</strong>
+            <span class="icon">＋</span>.
+          </div>
+        </li>
+        <li>
+          <div class="step-num">3</div>
+          <div class="step-text">
+            Tap <strong>Add</strong> in the top-right corner.
+          </div>
+        </li>
+        <li>
+          <div class="step-num">4</div>
+          <div class="step-text">
+            Open the <strong>Sify 360° Proctor</strong> icon from your home screen.
+          </div>
+        </li>
+      </ol>
+    </div>
+
+    <!-- Generic / desktop fallback -->
+    <div id="generic-section" class="section">
+      <h2>Open on your phone</h2>
+      <p class="note">
+        Open this page on your phone's browser, then install it to your home screen
+        for the best exam experience.
+      </p>
+    </div>
+
+    <hr />
+
+    <p class="note">
+      This app must be installed and opened from your home screen before the exam.
+      <br />
+      Already installed?
+      <a href="/360poc/" id="open-link">Open the app →</a>
+    </p>
+
+  </div>
+
+  <script>
+    (function () {
+      // ── 1. Standalone check: already inside the installed PWA ───────────────
+      var isStandalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true;
+
+      if (isStandalone) {
+        // Running inside the PWA — redirect to the main app
+        window.location.replace('/360poc/');
+        return;
+      }
+
+      // ── 2. Detect OS ────────────────────────────────────────────────────────
+      var ua = navigator.userAgent || '';
+      var isIOS     = /iPhone|iPad|iPod/i.test(ua);
+      var isAndroid = /Android/i.test(ua);
+
+      // Show the appropriate section
+      function show(id) {
+        var el = document.getElementById(id);
+        if (el) el.classList.add('visible');
+      }
+
+      if (isIOS)          show('ios-section');
+      else if (isAndroid) show('android-section');
+      else                show('generic-section');
+
+      // ── 3. Android: capture beforeinstallprompt ─────────────────────────────
+      if (isAndroid) {
+        var deferredPrompt = null;
+        var installBtn     = document.getElementById('install-btn');
+        var installedMsg   = document.getElementById('installed-msg');
+
+        window.addEventListener('beforeinstallprompt', function (e) {
+          e.preventDefault();
+          deferredPrompt = e;
+          if (installBtn) installBtn.style.display = 'flex';
+        });
+
+        // If the event never fires within 3 s, the app is likely already installed
+        setTimeout(function () {
+          if (!deferredPrompt && installBtn && installBtn.style.display === 'none') {
+            installBtn.style.display = 'none';
+            if (installedMsg) installedMsg.style.display = 'block';
+          }
+        }, 3000);
+
+        if (installBtn) {
+          installBtn.addEventListener('click', function () {
+            if (!deferredPrompt) return;
+            deferredPrompt.prompt();
+            deferredPrompt.userChoice.then(function (result) {
+              deferredPrompt = null;
+              if (result.outcome === 'accepted') {
+                installBtn.textContent = '✓ Installing…';
+                installBtn.disabled = true;
+              }
+            });
+          });
+        }
+
+        // Chrome fires appinstalled when the user adds to home screen
+        window.addEventListener('appinstalled', function () {
+          if (installBtn)   { installBtn.textContent = '✓ Installed — open from home screen'; installBtn.disabled = true; }
+          if (installedMsg) installedMsg.style.display = 'none';
+        });
+      }
+    })();
+  </script>
+
+</body>
+</html>

@@ -1,0 +1,25 @@
+# Exclusion list for any rsync/zip/copy operation that packages this repo for
+# deployment. This is NOT a git repo (see changes.md), so .gitignore alone
+# does not protect against a stray zip or full-tree copy shipping secrets.
+#
+# Usage:
+#   rsync -av --exclude-from=DEPLOY_EXCLUDE.txt ./ user@host:/path/
+#
+# Real DB credentials must ONLY ever live at /home/sites/gopal/360/.env on the
+# server (set up manually there) — never copied from this repo.
+
+.env
+.env.local
+.env.*.local
+*.zip
+backups/
+recordings/
+node_modules/
+dist/
+logs/
+*.log
+.DS_Store
+.vscode/
+.idea/
+coverage/
+prompt.txt

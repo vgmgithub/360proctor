@@ -1,0 +1,27 @@
+{
+  "name": "proctor-360-poc",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Dual-device proctoring POC: desktop + mobile PWA + proctor dashboard",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "server"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,web,proctor -c blue,green,magenta \"npm run dev:server\" \"npm run dev:web\" \"npm run dev:proctor\"",
+    "dev:server": "npm run dev -w server",
+    "dev:web": "npm run dev -w @360/web",
+    "dev:proctor": "npm run dev -w @360/proctor",
+    "db:create": "npm run db:create -w server",
+    "build": "npm run build -w @360/web && npm run build -w @360/proctor",
+    "type-check": "npm run type-check --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "typescript": "^5.6.3"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

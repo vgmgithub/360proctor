@@ -1,0 +1,1316 @@
+:root {
+  color-scheme: dark;
+  --bg:         #0b0d10;
+  --surface:    #14181d;
+  --surface-2:  #1c2128;
+  --surface-3:  #242b34;
+  --text:       #e6e6e6;
+  --muted:      #8b95a1;
+  --accent:     #4cc9f0;
+  --ok:         #2ecc71;
+  --warn:       #f39c12;
+  --err:        #e74c3c;
+  --sify-green: #9dc514;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.app {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+/* ── Header ────────────────────────────────────────────────────────────── */
+.app__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--surface-2);
+  gap: 10px;
+}
+.app__header-right { display: flex; align-items: center; gap: 8px; }
+
+/* ── PWA "Check for updates" button (secondary device) ─────────────────── */
+.update-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--surface-2);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition: transform .15s ease, border-color .15s ease, background .15s ease;
+}
+.update-btn:hover:not(:disabled)        { background: var(--surface-2); border-color: var(--accent); }
+.update-btn:active:not(:disabled)       { transform: scale(0.92); }
+.update-btn:disabled                    { opacity: 0.5; cursor: progress; }
+.update-btn--ready                      { border-color: var(--sify-green); box-shadow: 0 0 0 2px rgba(157,197,20,.18); }
+.update-btn__icon                       { font-size: 15px; line-height: 1; }
+
+.update-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-size: 13px;
+  z-index: 1000;
+  box-shadow: 0 8px 24px rgba(0,0,0,.5);
+  animation: update-toast-in 0.2s ease;
+}
+@keyframes update-toast-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to   { opacity: 1; transform: translate(-50%, 0);    }
+}
+
+/* ── Debug toggle + angle overlay (v3.5.14, primary device) ─────────────── */
+.debug-toggle {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--surface-3);
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: pointer;
+}
+.debug-toggle:hover  { border-color: var(--accent); color: var(--text); }
+.debug-toggle--on    { border-color: var(--sify-green); color: var(--sify-green); }
+
+.debug-panel {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 1000;
+  min-width: 220px;
+  background: rgba(11,13,16,.92);
+  border: 1px solid var(--sify-green);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(0,0,0,.5);
+}
+.debug-panel__title  { font-weight: 700; color: var(--sify-green); margin-bottom: 6px; }
+.debug-panel__select {
+  width: 100%;
+  background: var(--surface-2);
+  border: 1px solid var(--surface-3);
+  border-radius: 5px;
+  color: var(--text);
+  padding: 4px 6px;
+  font-size: 12px;
+  font-family: ui-monospace, monospace;
+  margin-bottom: 8px;
+  cursor: pointer;
+  outline: none;
+}
+.debug-panel__row   { display: flex; justify-content: space-between; gap: 16px; line-height: 1.7; }
+.debug-panel__row span { color: var(--muted); }
+.debug-panel__row b    { font-variant-numeric: tabular-nums; }
+.debug-panel__hr    { border: none; border-top: 1px solid var(--surface-3); margin: 6px 0; }
+.debug-panel__hint  { color: var(--muted); font-size: 10px; margin-top: 6px; }
+
+/* ── Sify logo ──────────────────────────────────────────────────────────── */
+.sify-logo {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.sify-logo__sify    { color: var(--sify-green); }
+.sify-logo__360     { color: var(--accent); }
+.sify-logo__proctor { color: var(--text); font-weight: 400; }
+.sify-logo__sep     { width: 2px; }
+
+/* ── Step bar ───────────────────────────────────────────────────────────── */
+.step-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin: 14px 0;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--surface-2);
+  border-radius: 10px;
+  position: relative;
+}
+
+.step-bar::before {
+  content: '';
+  position: absolute;
+  top: 24px;
+  left: 40px;
+  right: 40px;
+  height: 2px;
+  background: var(--surface-2);
+  z-index: 0;
+}
+
+.step-bar__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  z-index: 1;
+  flex: 1;
+}
+
+.step-bar__dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 2px solid var(--surface-2);
+  transition: all 0.2s;
+}
+.step-bar__item--done  .step-bar__dot { background: var(--sify-green); color: #000; border-color: var(--sify-green); }
+.step-bar__item--active .step-bar__dot { background: var(--accent); color: #000; border-color: var(--accent); }
+
+.step-bar__label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.2;
+}
+.step-bar__item--done   .step-bar__label { color: var(--sify-green); }
+.step-bar__item--active .step-bar__label { color: var(--accent); font-weight: 700; }
+
+/* ── Main layout ────────────────────────────────────────────────────────── */
+.app__main {
+  display: grid;
+  /* Pin the column to the container width (don't let a wide child like .home grow
+     the implicit `auto` column and push everything off-centre). A wider child then
+     overflows this column symmetrically, so justify-self:center truly centres it. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding-top: 4px;
+}
+
+/* ── Cards ──────────────────────────────────────────────────────────────── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--surface-2);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.card h2 {
+  margin: 0 0 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.section-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+
+.card--center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.card--hero {
+  padding: 32px 20px;
+  border: 1px solid var(--surface-2);
+}
+
+.card--scan-cta {
+  padding: 24px 16px;
+  border: 2px dashed rgba(157,197,20,.3);
+  background: rgba(157,197,20,.04);
+}
+
+.card--warn {
+  border-color: rgba(243,156,18,.4);
+  background: rgba(243,156,18,.05);
+}
+
+.card--err {
+  border-color: rgba(231,76,60,.4);
+  background: rgba(231,76,60,.08);
+}
+
+.card--exam-active {
+  border: 2px solid rgba(46,204,113,.4);
+  background: rgba(46,204,113,.05);
+}
+
+.card--exam-gate {
+  padding: 24px 16px;
+  border: 2px solid rgba(76,201,240,.2);
+  background: rgba(76,201,240,.03);
+}
+
+.card--scan-done {
+  border-color: rgba(46,204,113,.5);
+  background: rgba(46,204,113,.06);
+}
+
+/* ── Hero ───────────────────────────────────────────────────────────────── */
+.hero-icon {
+  font-size: 48px;
+  line-height: 1;
+}
+.hero-title {
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0;
+  color: var(--text);
+}
+
+/* ── Home "how to use" guide (v3.5.28) ───────────────────────────────────── */
+/* Side-by-side layout: hero card left (fixed 260px), howto right (1fr).
+   Both cards stretch to the same row height, so the total vertical footprint
+   is max(hero, howto) instead of hero + gap + howto — no scrolling needed.
+   Collapses to a single column on narrow / mobile viewports. */
+.home {
+  justify-self: center;
+  width: min(1040px, 92vw);
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 14px;
+  align-items: stretch;
+}
+/* Center the hero content vertically inside its stretched grid cell */
+.home .card--hero {
+  justify-content: center;
+}
+.howto {
+  text-align: left;
+  padding: 20px 22px;
+}
+.howto__title {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  color: var(--text);
+}
+.howto__callout {
+  background: rgba(76, 201, 240, .07);
+  border: 1px solid rgba(76, 201, 240, .25);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text);
+  margin-bottom: 12px;
+}
+.howto__callout strong {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--accent);
+}
+/* Two-column numbered steps — fills column 1 (1,2,3) then column 2 (4,5,6),
+   so reading order is naturally top-to-bottom down each column. */
+.howto__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: repeat(3, auto);
+  grid-auto-flow: column;
+  column-gap: 34px;
+  row-gap: 11px;
+}
+.howto__step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.howto__num {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border-radius: 999px;
+  background: rgba(76, 201, 240, .13);
+  border: 1px solid rgba(76, 201, 240, .5);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.howto__step-body {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+@media (max-width: 760px) {
+  .home {
+    grid-template-columns: 1fr;
+  }
+  .howto__steps {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-auto-flow: row;
+  }
+}
+.howto__tips {
+  margin: 10px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--surface-2);
+  line-height: 1.55;
+}
+
+/* Phone-app (PWA) install note + (i) hover tooltip (v3.5.27) */
+.howto__note {
+  margin: 14px 0 0;
+  padding: 11px 13px;
+  background: rgba(157, 197, 20, .06);
+  border: 1px solid rgba(157, 197, 20, .22);
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+}
+.info-tip {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 3px;
+  cursor: help;
+  outline: none;
+}
+.info-tip__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font: italic 700 11px/1 Georgia, "Times New Roman", serif;
+  transition: background .15s ease, color .15s ease;
+}
+.info-tip:hover .info-tip__icon,
+.info-tip:focus-within .info-tip__icon {
+  background: var(--accent);
+  color: var(--bg);
+}
+.info-tip__pop {
+  position: absolute;
+  /* Open upward — this note sits near the bottom of a tall card, so opening
+     downward would clip below the fold. (v3.5.27) */
+  bottom: calc(100% + 8px);
+  right: 0;
+  z-index: 50;
+  width: 320px;
+  max-width: 82vw;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--surface-3);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
+  text-align: left;
+  color: var(--text);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+  transition: opacity .15s ease, transform .15s ease, visibility .15s;
+  pointer-events: none;
+}
+.info-tip:hover .info-tip__pop,
+.info-tip:focus-within .info-tip__pop {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.info-tip__head {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--text);
+}
+.info-tip__os {
+  display: block;
+  margin: 9px 0 4px;
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--accent);
+}
+.info-tip__pop ol {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 3px;
+}
+.info-tip__pop li {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* ── Badges ─────────────────────────────────────────────────────────────── */
+.badge {
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 600;
+}
+.badge--connecting   { background: rgba(243,156,18,.15); color: var(--warn); }
+.badge--connected    { background: rgba(46,204,113,.15); color: var(--ok); }
+.badge--disconnected { background: rgba(231,76,60,.15);  color: var(--err); }
+.badge--muted        { background: rgba(139,149,161,.15); color: var(--muted); }
+.badge--err          { background: rgba(231,76,60,.15);  color: var(--err); }
+
+@keyframes pulse-badge {
+  0%,100% { opacity: 1; }
+  50%      { opacity: 0.55; }
+}
+.pulse { animation: pulse-badge 1.4s ease-in-out infinite; }
+
+/* ── Buttons ────────────────────────────────────────────────────────────── */
+.btn {
+  padding: 10px 20px;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.btn:hover       { opacity: 0.85; }
+.btn--primary    { background: var(--accent); color: #000; }
+.btn--secondary  { background: var(--surface-2); color: var(--text); }
+.btn--lg         { padding: 13px 32px; font-size: 15px; border-radius: 10px; }
+.btn--exam       { background: var(--sify-green); color: #000; font-size: 17px; padding: 16px 48px; border-radius: 12px; }
+
+/* ── QR code ────────────────────────────────────────────────────────────── */
+.qr-code {
+  display: block;
+  margin: 4px auto;
+  border-radius: 8px;
+  border: 4px solid #fff;
+}
+
+/* ── Freeze overlay ─────────────────────────────────────────────────────── */
+.freeze-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 16px;
+}
+.freeze-box {
+  background: var(--surface);
+  border: 2px solid var(--err);
+  border-radius: 12px;
+  padding: 24px;
+  max-width: 380px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.freeze-box h2 { margin: 0; color: var(--err); font-size: 20px; }
+.freeze-box p  { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+
+/* ── Form elements ──────────────────────────────────────────────────────── */
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+.form-group label {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+}
+.select, .input {
+  background: var(--surface-2);
+  border: 1px solid var(--surface-2);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 8px 10px;
+  font-size: 14px;
+  width: 100%;
+  font-family: inherit;
+}
+.select:focus, .input:focus { outline: none; border-color: var(--accent); }
+
+/* ── Misc helpers ───────────────────────────────────────────────────────── */
+.muted  { color: var(--muted); margin: 0; }
+.link   { color: var(--accent); text-decoration: underline; cursor: pointer; }
+.small  { font-size: 12px; }
+.ok-text { color: var(--ok); font-weight: 600; font-size: 15px; margin: 0; }
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  background: var(--surface-2);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+/* ── Alert banner ───────────────────────────────────────────────────────── */
+.alert {
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.alert--danger {
+  background: rgba(231,76,60,.18);
+  border: 1px solid var(--err);
+  color: var(--err);
+  animation: pulse-border 0.5s ease-in-out 3;
+}
+.alert--warn {
+  background: rgba(243,156,18,.14);
+  border: 1px solid var(--warn);
+  color: var(--warn);
+}
+/* Phone-position warning — secondary device only. Animated SVG phone icon that
+   tilts to the side (like a GIF) showing the phone needs to be repositioned.
+   Card breathes subtly; the SVG phone rocks on a 3 s loop. */
+.alert--angle-phone {
+  background: rgba(243,156,18,.15);
+  border: 2px solid var(--warn);
+  border-left: 5px solid var(--warn);
+  border-radius: 10px;
+  color: var(--warn);
+  padding: 13px 16px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  animation: angle-phone-breathe 3s ease-in-out infinite;
+}
+.alert--angle-phone .alert__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.alert--angle-phone .alert__title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.alert--angle-phone .alert__body {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+/* SVG phone shape that rocks to the right — pivot near the base */
+.phone-rock-anim {
+  flex-shrink: 0;
+  overflow: visible;
+}
+.phone-rock-anim__body {
+  transform-box: fill-box;
+  transform-origin: 50% 92%;
+  animation: phone-rock 3s ease-in-out infinite;
+}
+.phone-rock-anim__arrow {
+  animation: arrow-fade 3s ease-in-out infinite;
+}
+@keyframes pulse-border {
+  0%, 100% { border-color: var(--err); }
+  50%       { border-color: transparent; }
+}
+@keyframes angle-phone-breathe {
+  0%, 100% { transform: scale(1); }
+  50%       { transform: scale(1.025); }
+}
+/* phone tilts right, pauses, returns — like a hand demonstrating "put it over here" */
+@keyframes phone-rock {
+  0%,  16% { transform: rotate(0deg); }
+  42%, 60%  { transform: rotate(32deg); }
+  86%, 100% { transform: rotate(0deg); }
+}
+/* the direction arrow fades in as phone tilts, fades out as it returns */
+@keyframes arrow-fade {
+  0%,  16% { opacity: 0; }
+  42%, 60%  { opacity: 0.55; }
+  86%, 100% { opacity: 0; }
+}
+
+/* ── AI model loading card (primary, paired state) ─────────────────────── */
+.ai-loading { gap: 14px; }
+.ai-loading__steps {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.ai-loading__step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.ai-loading__step--done {
+  color: var(--ok);
+  background: rgba(46,204,113,.07);
+}
+.ai-loading__step--wait {
+  color: var(--muted);
+  background: var(--surface-2);
+  animation: pulse-badge 1.4s ease-in-out infinite;
+}
+
+/* ── Camera (secondary view) ────────────────────────────────────────────── */
+.camera-preview {
+  width: 100%;
+  border-radius: 10px;
+  background: #000;
+  display: block;
+  max-height: 58vh;
+  object-fit: cover;
+}
+.camera-controls {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  padding: 4px 0;
+}
+.cam-error {
+  border-color: var(--err);
+  background: rgba(231,76,60,.05);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cam-error h2 { margin: 0; font-size: 15px; color: var(--err); }
+
+/* ── In-app QR scanner (secondary device) ───────────────────────────────── */
+.qr-scan {
+  position: relative;
+  width: 100%;
+  display: block;
+}
+/* Centred square reticle to aim the camera at the QR code. */
+.qr-frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(62%, 240px);
+  aspect-ratio: 1 / 1;
+  transform: translate(-50%, -50%);
+  border: 3px solid var(--sify-green, #9dc514);
+  border-radius: 14px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .28);
+  pointer-events: none;
+}
+.qr-hint { color: var(--err); }
+
+/* ── Install guide (secondary device — browser mode blocked) ────────────── */
+.install-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.install-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.install-brand__icon {
+  font-size: 52px;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+
+.install-brand h2 { font-size: 17px; font-weight: 700; margin: 0; }
+
+.install-divider {
+  border: none;
+  border-top: 1px solid var(--surface-2, #1e2230);
+}
+
+.install-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.install-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.install-num {
+  min-width: 24px;
+  height: 24px;
+  background: rgba(157, 197, 20, .15);
+  border: 1px solid var(--sify-green, #9dc514);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sify-green, #9dc514);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.install-icon { font-size: 16px; vertical-align: middle; margin: 0 2px; }
+
+.install-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  font-size: 15px;
+}
+
+/* ── Camera angle warning (face-check page — blocking) ─────────────────── */
+.angle-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border-left: 3px solid var(--err, #e74c3c);
+  background: rgba(231, 76, 60, .07);
+}
+.angle-warning__icon { font-size: 26px; flex-shrink: 0; margin-top: 2px; }
+.angle-warning p     { margin: 0 0 4px; font-size: 14px; }
+
+/* Soft angle banner on the ready/take-exam page */
+.angle-banner {
+  font-size: 13px;
+  color: var(--warn, #f39c12);
+  text-align: center;
+  margin: 0 0 8px;
+}
+
+/* ── Looking-away / posture-nudge banner ─────────────────────────────────── */
+/* ADVISORY ONLY (v3.5.25): looking-away no longer counts toward termination, so
+   the banner uses a NEUTRAL cyan "guidance" style, not the red alert look. */
+/* Primary device (exam page) */
+.looking-away-banner {
+  background: rgba(76, 201, 240, .10);
+  border-left: 3px solid var(--accent, #4cc9f0);
+  color: var(--text);
+  padding: 10px 16px;
+  font-size: 14px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+/* Secondary device (phone, monitoring page) — full-width top bar */
+.looking-away-banner--secondary {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-radius: 0;
+  border-left: none;
+  border-bottom: 2px solid var(--accent, #4cc9f0);
+  z-index: 999;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 12px 16px;
+}
+
+/* ── Dual-camera video grid ─────────────────────────────────────────────── */
+.video-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  align-items: start; /* tiles anchor to top; portrait secondary grows down freely */
+}
+@media (max-width: 480px) { .video-grid { grid-template-columns: 1fr; } }
+
+.video-tile { display: flex; flex-direction: column; gap: 4px; }
+
+.video-tile__label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-weight: 600;
+  margin: 0;
+}
+
+.video-tile__wrap {
+  position: relative;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+  aspect-ratio: 1/1; /* primary (laptop webcam) — square */
+}
+/* Secondary tile (mobile) — portrait, mirrors the phone's natural capture ratio */
+.video-grid .video-tile:last-child .video-tile__wrap {
+  aspect-ratio: 9/16;
+}
+.video-tile__video {
+  width: 100%; height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.video-tile__canvas {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+}
+
+/* ── Status grid ────────────────────────────────────────────────────────── */
+.status-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+}
+.status-item { display: flex; flex-direction: column; gap: 4px; }
+.status-item__label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* ── Room scan progress ─────────────────────────────────────────────────── */
+.scan-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.scan-progress__label {
+  font-size: 13px;
+  color: var(--text);
+  text-align: center;
+  margin: 0;
+}
+.scan-progress__bar-wrap {
+  background: var(--surface-2);
+  border-radius: 999px;
+  height: 8px;
+  overflow: hidden;
+}
+.scan-progress__bar {
+  height: 100%;
+  background: var(--sify-green);
+  border-radius: 999px;
+  transition: width 1s linear;
+}
+
+/* ── Scan anim ──────────────────────────────────────────────────────────── */
+.scan-anim {
+  font-size: 42px;
+  animation: scan-pulse 1s ease-in-out infinite;
+}
+@keyframes scan-pulse {
+  0%,100% { transform: scale(1); }
+  50%     { transform: scale(1.15); }
+}
+
+/* ── Spinner ────────────────────────────────────────────────────────────── */
+.spinner {
+  width: 36px; height: 36px;
+  border: 4px solid var(--surface-2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Violation limits fixed panel (bottom-right, like debug panel) ──────── */
+.flag-limits-panel {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 1000;
+  width: 240px;
+  background: rgba(11,13,16,.92);
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(0,0,0,.5);
+}
+.flag-limits-panel__title {
+  font-weight: 700;
+  color: var(--warn);
+  margin-bottom: 8px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.flag-limits-panel__hint {
+  color: var(--muted);
+  font-size: 10px;
+  margin-top: 6px;
+}
+
+/* ── Violation limits rows (shared between panel and any inline use) ──────── */
+.flag-limits__list { display: flex; flex-direction: column; gap: 6px; }
+.flag-limit-row { display: flex; align-items: center; gap: 6px; }
+.flag-limit-row__icon  { font-size: 14px; width: 18px; text-align: center; flex-shrink: 0; }
+.flag-limit-row__label { flex: 1; font-size: 12px; min-width: 0; color: var(--text); }
+.flag-limit-row__input {
+  width: 44px; padding: 3px 5px; font-size: 12px; text-align: center;
+  background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--surface-3); border-radius: 6px;
+  flex-shrink: 0; font-family: ui-monospace, monospace;
+}
+.flag-limit-row__unit { font-size: 10px; color: var(--muted); flex-shrink: 0; }
+
+/* ── Issues list ────────────────────────────────────────────────────────── */
+.scan-advice { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; margin-bottom: 12px; width: 100%; }
+.scan-advice p { margin: 0; }
+.issues-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.issue-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  padding: 6px 10px;
+  background: rgba(243,156,18,.08);
+  border-radius: 6px;
+}
+.issue-row__label { flex: 1; font-weight: 600; text-transform: capitalize; }
+.issue-row__conf  { color: var(--warn); }
+.issue-row__src   { color: var(--muted); font-size: 11px; }
+
+/* ── Scan capture frames ────────────────────────────────────────────────── */
+.scan-frame-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+.scan-frame {
+  width: 100%;
+  border-radius: 8px;
+  border: 2px solid var(--warn);
+  object-fit: cover;
+  aspect-ratio: 4/3;
+}
+
+/* ── Pulse ring (scan CTA) ──────────────────────────────────────────────── */
+.pulse-ring {
+  font-size: 40px;
+  position: relative;
+  display: inline-block;
+}
+.pulse-ring::before {
+  content: '';
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
+  border: 3px solid var(--sify-green);
+  animation: ring-pulse 1.5s ease-out infinite;
+  opacity: 0;
+}
+@keyframes ring-pulse {
+  0%   { transform: scale(0.7); opacity: 0.8; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+
+/* ── Face meter ─────────────────────────────────────────────────────────── */
+.face-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.face-meter__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.face-meter__label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-weight: 600;
+}
+.face-meter__bar-wrap {
+  background: var(--surface-2);
+  border-radius: 999px;
+  height: 6px;
+  overflow: hidden;
+}
+.face-meter__bar {
+  height: 100%;
+  background: var(--sify-green);
+  border-radius: 999px;
+  transition: width 0.4s ease;
+}
+.face-meter__hint { margin: 0; }
+
+/* ── Flag counters (exam monitoring) ────────────────────────────────────── */
+/*  Grid layout: [icon 22px] [label flex] [count auto]                      */
+/*               [bar-wrap spanning all 3 cols]                              */
+.flag-counters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.flag-counter {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 5px;
+  padding: 8px 10px;
+  background: var(--surface-2);
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: background 0.25s, border-color 0.25s;
+}
+
+.flag-counter--warn {
+  border-color: rgba(243,156,18,.45);
+  background: rgba(243,156,18,.07);
+}
+
+.flag-counter--critical {
+  border-color: rgba(231,76,60,.5);
+  background: rgba(231,76,60,.07);
+  animation: flag-critical-pulse 1s ease-in-out infinite;
+}
+
+@keyframes flag-critical-pulse {
+  0%, 100% { border-color: rgba(231,76,60,.45); }
+  50%       { border-color: rgba(231,76,60,.95); }
+}
+
+.flag-counter__icon {
+  font-size: 15px;
+  line-height: 1;
+  text-align: center;
+}
+
+.flag-counter__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.flag-counter__count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.flag-counter--warn .flag-counter__count     { color: var(--warn); }
+.flag-counter--critical .flag-counter__count { color: var(--err);  }
+
+.flag-counter__bar-wrap {
+  grid-column: 1 / -1;   /* spans icon + label + count columns */
+  background: var(--surface);
+  border-radius: 999px;
+  height: 4px;
+  overflow: hidden;
+}
+
+.flag-counter__bar {
+  height: 100%;
+  background: var(--sify-green);
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.flag-counter--warn .flag-counter__bar     { background: var(--warn); }
+.flag-counter--critical .flag-counter__bar { background: var(--err);  }
+
+/* Summary mode — used in terminated overlay (bars hidden, compact rows) */
+.flag-counters--summary { gap: 4px; }
+.flag-counters--summary .flag-counter__bar-wrap { display: none; }
+
+/* ── Terminated session overlay ─────────────────────────────────────────── */
+.freeze-box--terminated {
+  align-items: center;
+  text-align: center;
+  border-color: rgba(231,76,60,.7);
+}
+
+.freeze-box--terminated h2 { font-size: 22px; }
+
+/* ── Collapsible flag card ────────────────────────────────────────────────── */
+.flag-counter-wrap { display: flex; flex-direction: column; }
+
+.flag-counter--clickable { cursor: pointer; user-select: none; }
+.flag-counter--clickable:hover { border-color: var(--accent); filter: brightness(1.08); }
+
+.flag-counter__chevron {
+  font-size: 9px;
+  color: var(--muted);
+  margin-left: auto;
+  padding-left: 6px;
+  flex-shrink: 0;
+}
+
+/* ── Flag snapshots grid (inside collapsible) ─────────────────────────────── */
+.flag-snaps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--surface-3);
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  margin-bottom: 6px;
+}
+
+.flag-snap {
+  position: relative;
+  width: 110px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid var(--surface-3);
+}
+
+.flag-snap__img {
+  width: 100%;
+  display: block;
+  border-radius: 5px;
+}
+
+.flag-snap__badge {
+  position: absolute;
+  font-size: 9px;
+  font-family: ui-monospace, monospace;
+  background: rgba(0, 0, 0, .72);
+  color: #fff;
+  padding: 2px 5px;
+  border-radius: 3px;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+.flag-snap__badge--ts  { bottom: 3px; left: 3px; right: 3px; text-align: center; }
+.flag-snap__badge--src { top: 3px; right: 3px; font-size: 11px; }
+
+/* ── Termination evidence timeline ────────────────────────────────────────── */
+.term-timeline {
+  width: 100%;
+  background: var(--surface-2);
+  border: 1px solid rgba(231,76,60,.5);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 14px 0;
+}
+
+.term-timeline__title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--err);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  margin-bottom: 10px;
+  text-align: center;
+}
+
+.term-timeline__snaps {
+  display: flex;
+  flex-wrap: nowrap;          /* single row — never wrap onto a second line */
+  gap: 8px;
+  justify-content: flex-start;
+  overflow-x: auto;           /* horizontal scroll when the row overflows */
+  overflow-y: hidden;         /* never scroll vertically */
+  padding-bottom: 6px;        /* room for the scrollbar */
+  scrollbar-width: thin;      /* Firefox */
+  scrollbar-color: rgba(231,76,60,.6) transparent;
+}
+/* Slim horizontal scrollbar to match the dark theme (WebKit/Chromium) */
+.term-timeline__snaps::-webkit-scrollbar { height: 6px; }
+.term-timeline__snaps::-webkit-scrollbar-track { background: transparent; }
+.term-timeline__snaps::-webkit-scrollbar-thumb {
+  background: rgba(231,76,60,.55);
+  border-radius: 3px;
+}
+
+.term-snap {
+  position: relative;
+  width: 90px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid rgba(231,76,60,.4);
+}
+
+.term-snap__img {
+  width: 100%;
+  display: block;
+  border-radius: 5px;
+}
+
+.term-snap__badge {
+  position: absolute;
+  font-family: ui-monospace, monospace;
+  background: rgba(0, 0, 0, .75);
+  color: #fff;
+  padding: 2px 4px;
+  border-radius: 3px;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+.term-snap__badge--num { top: 3px; left: 3px; font-size: 10px; font-weight: 700; color: var(--err); }
+.term-snap__badge--ts  { bottom: 3px; left: 3px; right: 3px; font-size: 8px; text-align: center; }

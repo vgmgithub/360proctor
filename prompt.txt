@@ -1,0 +1,195 @@
+You are taking over a dual-device proctoring POC. CHECKPOINT 1 was built on
+another machine and the code is on disk. Your job is to verify it boots, then
+continue from CHECKPOINT 2 onward, one checkpoint at a time.
+
+═══════════════════════════════════════════════════════════════════
+PROJECT IDENTITY
+═══════════════════════════════════════════════════════════════════
+- Name: dual-device online proctoring POC for an existing IBT SaaS app
+- Working dir: <paste the path where you cloned/copied the 360 folder>
+- Existing app stack the POC must match: MERN + MySQL (not Mongo)
+- Repo layout: npm workspaces monorepo
+
+═══════════════════════════════════════════════════════════════════
+SCOPE (locked, do not re-negotiate)
+═══════════════════════════════════════════════════════════════════
+1. ONE React+Vite+TS web app (apps/web) that switches role by device:
+   - Desktop browser  → PRIMARY (candidate exam shell, QR display)
+   - Mobile/PWA       → SECONDARY (camera streamer, 360° room scan)
+   - Override via ?role=secondary query param for testing
+2. Separate React+Vite+TS proctor dashboard (apps/proctor)
+3. Node+Express+Socket.IO server (server/) with Sequelize → MySQL
+4. Shared types/event-names package (packages/shared)
+5. AI: ONE flag only — PHONE DETECTION — on BOTH primary webcam and
+   secondary mobile camera. Use TF.js (COCO-SSD) in-browser for the POC,
+   behind a swappable adapter so it can move to Python later (matches
+   their existing AI/ML Python stack).
+6. WebRTC topology: P2P (mobile→primary) with Socket.IO signaling, plus
+   server fan-out to proctor. No SFU.
+7. PAIRING IS A HARD GATE on the exam:
+   - Exam UI is locked until PAIRED
+   - Secondary disconnect → freeze exam immediately
+   - Re-pair button → reason dropdown (Network drop / Battery /
+     Phone restart / Camera issue / Other) + optional free text
+   - All transitions persisted in DB
+8. HEADLINE FEATURE: synced dual recording playback in the proctor
+   dashboard. Both devices use MediaRecorder, upload chunks every ~5s
+   tagged with a server-issued session epoch. Admin dashboard shows
+   two <video> elements side-by-side with ONE scrub bar that seeks both.
+9. PWA on the same web app (vite-plugin-pwa). Installed standalone PWA
+   on mobile auto-triggers SECONDARY role.
+10. Capacitor-ready: in CP8, wrap apps/web for Android APK build.
+
+NON-FUNCTIONAL:
+- Mobile-first responsive, DARK MODE only (already in styles.css)
+- Cleanup MediaStreams + sockets on unmount, no leaks
+- Graceful permission-denial UI
+- Signed session tokens (HMAC, sessionId+role+exp), validated on every
+  socket connection via Socket.IO middleware
+- CORS locked to env-configured origins
+
+OUT OF SCOPE for this POC:
+- Real candidate/exam ID (will integrate later with the IBT app)
+- Other AI flags (face match, gaze, multi-face, audio)
+- Production auth/HTTPS/deploy
+- Multi-tenant proctor scaling
+- Full session recording (only room-scan clip + chunked recordings)
+
+═══════════════════════════════════════════════════════════════════
+LOCKED TECHNICAL DECISIONS
+═══════════════════════════════════════════════════════════════════
+- ORM:           Sequelize (matches their existing MERN+MySQL stack)
+- MySQL:         host 127.0.0.1, port 3306, user root, pass password
+                 DB name: 360poc   (digit-prefixed — must backtick in raw SQL)
+- Storage:       local disk, <project root>/recordings/  (gitignored)
+- Proctor auth:  open on localhost for POC
+- Session start: simple "Click Start Session" button on primary
+- Package mgr:   npm workspaces (NOT pnpm)
+- Node:          v20+
+- Ports:         server 4000, web 5173, proctor 5174
+
+═══════════════════════════════════════════════════════════════════
+WHAT IS ALREADY BUILT — CHECKPOINT 1
+═══════════════════════════════════════════════════════════════════
+Monorepo scaffold + TypeScript everywhere + Socket.IO health round-trip
++ Sequelize-to-MySQL connection + .env config. All three apps render a
+dark-mode shell with a "connected/disconnected" badge that turns green
+when the socket is up, plus a server-time + RTT card.
+
+Files that exist:
+  /package.json                 npm workspaces, dev/db:create scripts
+  /tsconfig.base.json
+  /.env, /.env.example          all credentials populated
+  /.gitignore
+  /recordings/.gitkeep
+  /packages/shared/             { package.json, tsconfig.json,
+                                  src/{index,events,types}.ts }
+  /server/                      { package.json, tsconfig.json,
+                                  src/index.ts                (Express+SocketIO bootstrap)
+                                  src/config/env.ts           (cwd-independent .env loader)
+                                  src/db/sequelize.ts         (Sequelize instance, authenticate)
+                                  src/db/create-db.ts         (one-shot DB creator)
+                                  src/sockets/index.ts        (PING/PONG handler) }
+  /apps/web/                    Vite+React+TS, port 5173
+                                src/{main,App,socket}.tsx/.ts + styles.css
+                                role detection via ?role=secondary (placeholder)
+  /apps/proctor/                Vite+React+TS, port 5174 (same shape)
+
+Shared package exports:
+  - SocketEvents constant (CONNECT/DISCONNECT/SESSION_JOIN/SESSION_PAIRED/
+    SESSION_UNPAIRED/RTC_OFFER/RTC_ANSWER/RTC_ICE/AI_FLAG/PING/PONG)
+  - DeviceRole = 'primary' | 'secondary' | 'proctor'
+  - HealthPingPayload, HealthPongPayload
+
+DB models: NONE YET — only Sequelize.authenticate() runs. The full schema
+(sessions, devices, pairings, recordings, recording_chunks, ai_flags,
+session_events) is planned for CP2.
+
+═══════════════════════════════════════════════════════════════════
+KNOWN ISSUE — VERIFY THIS FIRST
+═══════════════════════════════════════════════════════════════════
+On the previous (office) Windows laptop, `npm run dev` failed because the
+server child process hung under `concurrently` (likely a Windows shell-
+nesting / stdio-piping quirk). Each of the three commands ran fine
+STANDALONE in its own terminal, proving the code is correct. The dev
+script uses `concurrently → cmd.exe → cd <ws> && <binary>`.
+
+YOUR FIRST TASK:
+1. Run:   npm install
+2. Run:   npm run db:create    (creates `360poc` in MySQL if missing)
+3. Run:   npm run dev
+   Expect within ~5s:
+     [server] [server] listening on http://localhost:4000
+     [web]    VITE ready ... http://localhost:5173/
+     [proctor]VITE ready ... http://localhost:5174/
+4. Curl-test:
+     curl http://localhost:4000/health  → {"status":"ok",...}
+     Open http://localhost:5173/         → badge should turn green
+     Open http://localhost:5174/         → same
+5. If `npm run dev` hangs the server again, FALL BACK to three terminals:
+     T1:  cd server && npx tsx src/index.ts
+     T2:  cd apps/web && npx vite
+     T3:  cd apps/proctor && npx vite
+   That always works. The code itself is sound — only the orchestrator is
+   the variable. If both work, prefer `npm run dev`.
+
+If CP1 verifies cleanly, REPORT BACK with a one-paragraph status and the
+output of /health, then ASK before starting CP2.
+
+═══════════════════════════════════════════════════════════════════
+REMAINING ROADMAP (DO NOT SKIP STEPS)
+═══════════════════════════════════════════════════════════════════
+CP2: Session API + signed HMAC token + QR on primary + scan on secondary
+     + Sequelize models (sessions/devices/pairings/session_events) +
+     pairing-gate UI + disconnect-freezes-exam + re-pair-with-reason flow.
+
+CP3: Mobile camera (getUserMedia) + front/rear toggle + permission UX
+     + auto-secondary role on small viewport / standalone PWA + clean
+     teardown.
+
+CP4: WebRTC P2P (mobile→primary) + signaling via Socket.IO + reconnect
+     handling + TF.js COCO-SSD phone-detect adapter running on BOTH
+     primary webcam and secondary camera + ai_flag table + flag events
+     over socket. Behind a `PhoneDetector` interface so Python swap is
+     a one-file change.
+
+CP5: 360° room-scan guided flow (DeviceOrientation events) + short
+     recording (MediaRecorder) + chunked dual recording on both devices
+     + upload to /recordings/<sessionId>/<role>/<seq>.webm + DB
+     recording_chunks rows with server-epoch timestamps.
+
+CP6: Proctor dashboard — active session list, live tiles (both feeds),
+     RTT/health badges, AI-flag timeline, AND the headline feature:
+     synced dual playback with ONE scrub bar driving both videos.
+
+CP7: PWA — vite-plugin-pwa, manifest, service worker, offline shell,
+     installable, standalone-mode detection auto-selects SECONDARY role.
+
+CP8: Capacitor scaffold for apps/web → Android APK. Document
+     `npx cap add android` and `gradle assembleDebug` steps.
+
+═══════════════════════════════════════════════════════════════════
+WORKING RULES (STRICT)
+═══════════════════════════════════════════════════════════════════
+- Build ONE checkpoint at a time. After each: stop, explain files
+  created, explain commands to run, explain how to test, and WAIT for
+  user confirmation before starting the next.
+- TypeScript everywhere. No `any` unless justified.
+- No placeholder/pseudo code — every file ships runnable.
+- Comments only where non-obvious.
+- Keep UI minimal but functional. Dark mode only.
+- Reuse the existing styles.css palette (CSS vars already defined).
+- Add new Sequelize models under server/src/db/models/ and register
+  them from server/src/db/sequelize.ts. Use sync({ alter: true }) in
+  dev only; never force-drop.
+- All socket event names go through @360/shared/events.ts — never
+  hard-code event strings in app code.
+- All cross-cutting types go in @360/shared/types.ts.
+- HMAC session tokens: use Node's `crypto` (no extra dep), payload
+  { sessionId, role, exp }, sign with env.sessionSecret.
+- Phone detector goes behind an interface so Python can replace it:
+    interface PhoneDetector { detect(frame): Promise<DetectionResult> }
+    class TFJSPhoneDetector implements PhoneDetector { ... }
+
+Start by verifying CP1 boots on this machine. Do not begin CP2 until I
+confirm.

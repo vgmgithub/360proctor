@@ -1,0 +1,25 @@
+node_modules/
+dist/
+build/
+.env
+.env.local
+recordings/*
+!recordings/.gitkeep
+*.log
+.DS_Store
+.vscode/
+.idea/
+coverage/
+
+# Local-only artifacts
+*.zip
+backups/
+.claude/
+.env.*.local
+# Android
+apps/android/**/build/
+apps/android/.gradle/
+apps/android/local.properties
+*.keystore
+*.jks
+
