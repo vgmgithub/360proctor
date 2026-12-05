@@ -26,6 +26,13 @@ Reverse-chronological log of changes. Every change is snapshotted into `backups/
 
 ---
 
+## android-0.1.0 — 2026-12-05 — Android Phase 0: project scaffold + wire contract + detection spec
+- **What & why:** first step of `plan.md` (native Android secondary app). Adds the Gradle/Compose/Hilt project at `apps/android`, Kotlin mirrors of the socket contract, a single detection spec shared by web and Android, and CI. No behaviour change to web, server or proctor.
+- **Files added:** `apps/android/**` (settings/build scripts, version catalog, manifest + debug cleartext config, `ProctorApp`, `MainActivity`, `HomeScreen` shell, `AppConfig` DI, `shared/Payloads.kt`, generated `shared/SocketEvents.kt`, `WireContractTest`); `scripts/gen-kotlin-events.mjs` (generates/checks `SocketEvents.kt` from `packages/shared/src/events.ts`); `docs/ANDROID_DETECTION_SPEC.md`; `.github/workflows/android.yml`.
+- **Open decision recorded in the spec (§0):** with an Android secondary, detection on the phone camera moves from the laptop to the phone; the primary must skip secondary-feed analysis for those sessions or violations double-count.
+- **Not yet verified locally:** this machine has no Android SDK / JDK 17; the build is verified by the GitHub Actions run. No Gradle wrapper committed yet (create it on first open in Android Studio).
+- **Revert:** `git revert` this commit (source is now in git — https://github.com/vgmgithub/360proctor).
+
 ## v3.5.42 — 2026-07-07 — Looking-away rebuilt: roll-corrected IOD-normalized pitch + calibrated-baseline-only + median filter (fixes "everything is Looking Down")
 - **Symptom:** almost every head movement classified as "Looking Down".
 - **Root causes (4, compounding):** (1) down was judged against a hardcoded baseline (0.30) far below real resting pitch — a laptop camera looks UP at the face — so `downMag` was positive at rest and the tightly-gated runtime calibration often never fired; (2) pitch was normalized by the noisy face-box height, which shrinks under yaw → sideways turns inflated pitch and leaked into "down"; (3) the classifier took a raw `max()` of mixed-unit magnitudes, which the chronically-inflated down term won; (4) on face loss with a body present the direction defaulted to `'down'`. Plus: no roll correction (head tilt bled into both axes) and no smoothing of raw angles.
