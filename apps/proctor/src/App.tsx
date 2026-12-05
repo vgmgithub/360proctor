@@ -9,7 +9,7 @@ import {
   type LookingAwayPayload,
 } from '@360/shared';
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? 'http://localhost:4000';
+const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? (import.meta.env.DEV ? window.location.origin : 'http://localhost:4000');
 const API_BASE   = (import.meta.env.VITE_API_BASE as string) || `${SERVER_URL}/api`;
 
 function SifyLogo() {

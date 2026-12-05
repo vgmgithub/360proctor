@@ -1,11 +1,21 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import basicSsl from '@vitejs/plugin-basic-ssl';
 import path from 'node:path';
+
+// Dev only: the API + Socket.IO server is proxied through this HTTPS origin so
+// other PCs / phones on the LAN reach everything at https://<this-pc>:5173
+// (camera access requires HTTPS on any host other than localhost).
+const DEV_PROXY = {
+  '/api':       { target: 'http://localhost:4000', changeOrigin: true },
+  '/socket.io': { target: 'http://localhost:4000', changeOrigin: true, ws: true },
+};
 
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/360poc/' : '/',
   plugins: [
+    ...(command === 'serve' ? [basicSsl()] : []),
     react(),
     VitePWA({
       // 'prompt' (not 'autoUpdate'): autoUpdate bakes self.skipWaiting() +
@@ -57,6 +67,7 @@ export default defineConfig(({ command }) => ({
     port: 5173,
     host: true,
     strictPort: true,
+    proxy: DEV_PROXY,
   },
   resolve: {
     alias: {

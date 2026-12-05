@@ -9,7 +9,7 @@ import type { ExamFlagType, UnpairReason } from '@360/shared';
 export const APP_VERSION   = 'v3.5.42';
 export const APP_BUILD_TAG = 'looking-away-pitch-fix'; // short slug for the latest change, for a quick "is this the one?" check
 
-export const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? 'http://localhost:4000';
+export const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? (import.meta.env.DEV ? window.location.origin : 'http://localhost:4000');
 export const API_BASE   = (import.meta.env.VITE_API_BASE as string) || `${SERVER_URL}/api`;
 
 export const RTC_CONFIG: RTCConfiguration = {
