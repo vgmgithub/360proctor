@@ -113,6 +113,7 @@ function PrimaryView() {
   const [angleWarnLeft, setAngleWarnLeft] = useState<number | null>(null);
   const [lookingAway,   setLookingAway]   = useState(false);
   const [lookingAwayDir, setLookingAwayDir] = useState<LookAwayDirection | null>(null); // L/R/U/D
+  const [faceMissing,   setFaceMissing]   = useState({ primary: false, secondary: false });
   const [facingPhone,   setFacingPhone]   = useState(false); // candidate looking at the phone mid-exam
   // v3.5.14 — debug overlay: live face-yaw readouts for both cameras, for tuning thresholds.
   const [debug,         setDebug]         = useState(false);
@@ -399,7 +400,7 @@ function PrimaryView() {
     facingPhoneRef, secFacingSinceRef, lastSecHintRef, lastSecAngleWarnRef, lastSecExamActiveRef,
     lookingAwayStreakRef, lookingAwayActiveRef, lookingAwayDirRef,
     setAiLoadError, setAiReady, setDebugVals, setFaceCount, setFaceStreak, setExamEnabled,
-    setAngleOk, setAngleVerified, setState, setLookingAway, setLookingAwayDir, setFacingPhone, setFlagSnapshots,
+    setAngleOk, setAngleVerified, setState, setLookingAway, setLookingAwayDir, setFacingPhone, setFaceMissing, setFlagSnapshots,
     showAlert, addAdvisorySnapshot,
     setAngleBuffer, setDebugFlagInputs, setRoomStale, setLastFramesDecoded,
   });
@@ -697,6 +698,7 @@ function PrimaryView() {
     secFacingSinceRef.current   = 0;
     facingPhoneRef.current      = false;
     setFacingPhone(false);
+    setFaceMissing({ primary: false, secondary: false });
     lastPPoseRef.current      = null;
     lastSPoseRef.current      = null;
     lastYawTimeRef.current    = 0;
@@ -1233,6 +1235,12 @@ function PrimaryView() {
             {lookingAway && (
               <div className="looking-away-banner" role="alert">
                 👀 Candidate is {lookAwayLabel(lookingAwayDir)} — <strong>face the laptop</strong>
+              </div>
+            )}
+            {(faceMissing.primary || faceMissing.secondary) && (
+              <div className="looking-away-banner" role="alert" style={{ background: 'var(--err)' }}>
+                ⚠️ Face not visible on the {faceMissing.primary && faceMissing.secondary ? 'laptop and phone cameras'
+                  : faceMissing.primary ? 'laptop camera' : 'phone camera'} — <strong>sit in front of the camera</strong>
               </div>
             )}
             {facingPhone && (
@@ -2228,11 +2236,8 @@ function SecondaryView() {
 
             {camState === 'active' && scanState === 'monitoring' && (
               <>
-                {lookingAway && (
-                  <div className="looking-away-banner looking-away-banner--secondary" role="alert">
-                    👀 {lookAwayDir ? `${lookAwayLabel(lookAwayDir)} — ` : ''}Face the laptop
-                  </div>
-                )}
+                {/* Looking-away is shown on the PRIMARY device only; the phone shows
+                    just the direct-look "face the primary device" message. (v3.5.47) */}
                 <section className="card card--center">
                   <p>✅ Exam in progress — stay in frame.</p>
                   <p className="muted small">Keep this phone propped facing you. Do not move it.</p>

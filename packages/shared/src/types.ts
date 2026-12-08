@@ -126,6 +126,10 @@ export interface FaceAlertPayload {
   //   'facing_phone' → candidate is looking AT the phone (>2s) → "look at the laptop".
   //   'ok'           → nothing to show / clear any current banner.
   hint?: 'no_face' | 'facing_phone' | 'ok';
+  /** Laptop camera cannot see the face (≈2 s) — shown on both devices. */
+  primaryNoFace?: boolean;
+  /** Phone camera cannot see the person (≈2 s) — shown on both devices. */
+  secondaryNoFace?: boolean;
   // true when the camera-angle check determines the phone is at the same angle as
   // the laptop (v3.5.22) — phone must be repositioned. Takes priority over hint.
   angleWarn?: boolean;

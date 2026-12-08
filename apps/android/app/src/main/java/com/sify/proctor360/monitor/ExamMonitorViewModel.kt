@@ -60,6 +60,8 @@ data class ExamMonitorUiState(
     // Phone motion + gaze guidance
     val showPhoneMovedBanner: Boolean = false,
     val showFacingPhoneBanner: Boolean = false,
+    // Laptop camera cannot see the face (sent by the laptop)
+    val laptopNoFace: Boolean = false,
     // Device health
     val batteryPct: Int = 100,
     val charging: Boolean = true,
@@ -71,11 +73,10 @@ data class ExamMonitorUiState(
     /** Alerts that should buzz the phone when they first appear (not no_face). */
     fun alertKeys(): Set<String> = buildSet {
         if (showMultiFaceBanner) add("multi"); if (showPhoneBanner) add("phone")
-        if (showLaptopBanner) add("laptop"); if (lookingAway) add("away")
-        if (angleWarn) add("angle"); if (showCallBanner) add("call")
+        if (showLaptopBanner) add("laptop");         if (angleWarn) add("angle"); if (showCallBanner) add("call")
         if (showPinExitBanner) add("pin"); if (showBgBanner) add("bg")
         if (showPhoneMovedBanner) add("moved"); if (showFacingPhoneBanner) add("facing")
-        if (lowBattery) add("battery"); if (weakNetwork) add("network")
+        if (laptopNoFace) add("laptopNoFace"); if (lowBattery) add("battery"); if (weakNetwork) add("network")
     }
 }
 
@@ -185,7 +186,8 @@ class ExamMonitorViewModel @Inject constructor(
             val obj = args.firstOrNull() as? JSONObject ?: return@on
             val warn = obj.optBoolean("angleWarn", false)
             val facingPhone = obj.optString("hint", "ok") == "facing_phone"
-            _state.value = _state.value.copy(angleWarn = warn, showFacingPhoneBanner = facingPhone)
+            val laptopNoFace = obj.optBoolean("primaryNoFace", false)
+            _state.value = _state.value.copy(angleWarn = warn, showFacingPhoneBanner = facingPhone, laptopNoFace = laptopNoFace)
         }
     }
 

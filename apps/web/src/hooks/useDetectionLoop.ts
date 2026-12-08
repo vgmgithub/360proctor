@@ -18,7 +18,7 @@ import {
   FLAG_ALERT_MESSAGE, FLAG_CLEAR_RESET_TICKS,
   FRONTAL_RATIO_MARGIN, FACE_STREAK_REQ,
   ANGLE_SAMPLE_INTERVAL_MS, ANGLE_EYERATIO_GAP, ANGLE_SAMPLE_WINDOW, ANGLE_MIN_SAMPLES, ANGLE_CONFIRM_TIMEOUT_MS, ANGLE_SAME_TIMEOUT_MS,
-  NO_FACE_SUSTAIN_TICKS,
+  NO_FACE_SUSTAIN_TICKS, FACE_MISSING_TICKS,
   DIRECT_EYE_RATIO, DIRECT_MAX_YAW, DIRECT_RATIO_MARGIN, DIRECT_GAZE_MS,
   MULTI_FACE_MIN_SCORE, PERSON_MERGE_IOU, PERSON_MERGE_CONTAIN,
   MULTI_FACE_MIN_SCORE_SEC, PERSON_MERGE_IOU_SEC, PERSON_MERGE_CONTAIN_SEC,
@@ -26,7 +26,7 @@ import {
   DETECT_TICK_MS, DETECT_FLAG_COOLDOWN_MS,
   ITEST_PERSON_SCORE, ITEST_PHONE_SCORE, ITEST_DEVICE_SCORE,
   MOBILE_SUSTAIN_TICKS, DEVICE_SUSTAIN_TICKS,
-  LA_GAZE_LOOP_MS, LA_DETECT_SCORE, LA_INPUT_SIZE, LA_YAW_DELTA, LA_PITCH_DELTA,
+  LA_GAZE_LOOP_MS, LA_DETECT_SCORE, LA_INPUT_SIZE, LA_YAW_DELTA, LA_PITCH_DELTA, LA_LEAN_YAW, LA_LEAN_FRESH_MS,
   LA_CALIB_MS, LA_CALIB_MIN_SAMPLES, LA_BASE_WINDOW_MS, LA_BASE_MIN_SAMPLES, LA_SUSTAIN, LA_CLEAR,
   POSE_LOOP_MS, POSE_FRESH_MS, POSE_KP_SCORE, HEAD_FWD_RATIO, HEAD_AWAY_RATIO,
   ROOM_STALE_TICKS, SCAN_ABSENT_STREAK_SAMPLES, ADVISORY_CONFIG, FLAG_CONFIG,
@@ -148,6 +148,8 @@ export interface DetectionLoopParams {
   setLookingAway: (v: boolean) => void;
   setLookingAwayDir: (v: LookAwayDirection | null) => void;
   setFacingPhone: (v: boolean) => void;
+  // Face-not-visible per camera, shown on BOTH devices during the exam. (v3.5.47)
+  setFaceMissing: (v: { primary: boolean; secondary: boolean }) => void;
   setFlagSnapshots: (updater: (prev: Partial<Record<ExamFlagType, FlagSnapshot[]>>) => Partial<Record<ExamFlagType, FlagSnapshot[]>>) => void;
 
   // Candidate-facing alert, owned by the caller (feeds the exam banner + event log)
@@ -177,10 +179,14 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
   // iTest looking-away state (v3.5.45). Hook-internal; reset whenever the
   // primary leaves the exam so each exam calibrates afresh (iTest calibrates at
   // engine start). yaw/pitch buffers feed the rolling-median baseline.
+  const faceMissingRef = useRef({ primary: false, secondary: false });
   const laRef = useRef({
     calibStart: 0, calibN: 0, calibrated: false,
     bufYaw: [] as { v: number; ts: number }[], bufPitch: [] as { v: number; ts: number }[],
     yawBase: 0, pitchBase: 0, hit: 0, clear: 0,
+    // Direction the head was last drifting toward (even below the alarm delta),
+    // so a turn that ends with the face LOST still has a direction. (v3.5.47)
+    leanDir: null as LookAwayDirection | null, leanTs: 0,
   });
   // MoveNet head-turn freshness (iTest headFacingTs / headAwayTs / headAwayDir).
   const poseRef = useRef({ model: null as any, lastRun: 0, facingTs: 0, awayTs: 0, awayDir: null as 'left' | 'right' | null });
@@ -469,7 +475,7 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
           const curState = p.stateRef.current;
           if (curState !== 'exam' && laRef.current.calibStart) {
             // Fresh calibration + baseline for every exam (iTest calibrates at start).
-            laRef.current = { calibStart: 0, calibN: 0, calibrated: false, bufYaw: [], bufPitch: [], yawBase: 0, pitchBase: 0, hit: 0, clear: 0 };
+            laRef.current = { calibStart: 0, calibN: 0, calibrated: false, bufYaw: [], bufPitch: [], yawBase: 0, pitchBase: 0, hit: 0, clear: 0, leanDir: null, leanTs: 0 };
             objStreakRef.current = { mobile: 0, device: 0 };
           }
           const sid      = p.sessionIdRef.current;
@@ -885,13 +891,23 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
             const angleWarnNow  = p.angleOkRef.current === false;
             const examActiveNow = curState === 'exam';
             p.setFacingPhone(hint === 'facing_phone' && examActiveNow);
+            // Face not visible on either camera → error on BOTH devices (≈2 s absent).
+            const nf = p.noFaceStreakRef.current;
+            const missing = {
+              primary:   examActiveNow && (nf['primary']   ?? 0) >= FACE_MISSING_TICKS,
+              secondary: examActiveNow && (nf['secondary'] ?? 0) >= FACE_MISSING_TICKS,
+            };
+            const fm = faceMissingRef.current;
+            const missingChanged = missing.primary !== fm.primary || missing.secondary !== fm.secondary;
+            if (missingChanged) { faceMissingRef.current = missing; p.setFaceMissing(missing); }
             if (hint !== p.lastSecHintRef.current || angleWarnNow !== p.lastSecAngleWarnRef.current ||
-                examActiveNow !== p.lastSecExamActiveRef.current) {
+                examActiveNow !== p.lastSecExamActiveRef.current || missingChanged) {
               p.lastSecHintRef.current       = hint;
               p.lastSecAngleWarnRef.current  = angleWarnNow;
               p.lastSecExamActiveRef.current = examActiveNow;
               p.socketRef.current?.emit(SocketEvents.SESSION_FACE_ALERT, {
                 sessionId: sid, faceCount: secCount, hint, angleWarn: angleWarnNow, examActive: examActiveNow,
+                primaryNoFace: missing.primary, secondaryNoFace: missing.secondary,
               } as FaceAlertPayload);
             }
           }
@@ -1052,7 +1068,13 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
                     // One person but no frontal face: turned away, unless MoveNet sees
                     // the head facing the screen (lean/recline → posture, not a flag).
                     if (poseFwd || !la.calibrated) { away = false; }
-                    else { away = true; dir = poseTurned ? poseM.awayDir : p.lookingAwayDirRef.current; }
+                    else {
+                      away = true;
+                      // Face lost mid-turn (e.g. toward the phone side): use MoveNet,
+                      // else the way the head was drifting just before, else the last banner.
+                      const lean = now - la.leanTs < LA_LEAN_FRESH_MS ? la.leanDir : null;
+                      dir = (poseTurned ? poseM.awayDir : null) ?? lean ?? p.lookingAwayDirRef.current;
+                    }
                   } else {
                     const yp = itestFaceYawPitch(result);
                     if (yp) {
@@ -1075,6 +1097,11 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
                       const pitchDev = yp ? yp.pitch - la.pitchBase : 0;
                       const faceTurned = !!yp && Math.abs(yawDev)   > LA_YAW_DELTA;
                       const faceVert   = !!yp && Math.abs(pitchDev) > LA_PITCH_DELTA;
+                      if (yp && Math.abs(yawDev) > LA_LEAN_YAW) {
+                        la.leanDir = yawDev > 0 ? 'right' : 'left'; la.leanTs = now;
+                      } else if (yp && Math.abs(pitchDev) > LA_PITCH_DELTA / 2) {
+                        la.leanDir = pitchDev > 0 ? 'down' : 'up'; la.leanTs = now;
+                      }
                       away = faceTurned || faceVert || poseTurned;
                       // Direction, iTest priority: MoveNet turn, then landmark yaw, then
                       // pitch (laptop webcam below eye level: pitch rises looking DOWN).

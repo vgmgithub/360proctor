@@ -168,8 +168,11 @@ fun ExamMonitorScreen(
             if (uiState.roomPaused) {
                 AlertBanner("⚠ Camera feed paused — stay in front of the camera", Color(0xFFFFA000))
             }
+            if (uiState.laptopNoFace) {
+                AlertBanner("⚠ Face not visible on the laptop camera — sit in front of the primary screen", Color(0xFFD32F2F))
+            }
             if (uiState.showNoFaceBanner) {
-                AlertBanner("⚠ Face not visible — make sure your face is visible to this camera", Color(0xFFD32F2F))
+                AlertBanner("⚠ Face not visible on this phone camera — stay in frame", Color(0xFFD32F2F))
             }
             if (uiState.showMultiFaceBanner) {
                 AlertBanner("⚠ Multiple people detected — only the candidate should be in the room", Color(0xFFD32F2F))
@@ -180,12 +183,7 @@ fun ExamMonitorScreen(
             if (uiState.showLaptopBanner) {
                 AlertBanner("⚠ Extra screen detected — only the exam computer is allowed", Color(0xFFD32F2F))
             }
-            if (uiState.lookingAway) {
-                AlertBanner(
-                    "👀 Face the laptop — ${uiState.lookingAwayDirection?.let { "looking $it" } ?: "looking away"}",
-                    Color(0xFF0288D1),
-                )
-            }
+            // Looking-away is shown on the primary device only (laptop).
             if (uiState.angleWarn) {
                 AlertBanner("📐 Camera angle changed — reposition the phone", Color(0xFFFFA000))
             }
