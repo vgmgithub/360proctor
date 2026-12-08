@@ -98,7 +98,22 @@ class ScanViewModel @Inject constructor(
     /** Push a NV21 frame from CameraX into WebRTC (Phase 1 camera sharing). */
     fun feedNV21(nv21: ByteArray, width: Int, height: Int, rotationDegrees: Int) {
         webRtcManager.feedNV21(nv21, width, height, rotationDegrees)
+        if (lightMeter.onFrame(nv21, width, height)) {
+            val dark = lightMeter.dark
+            _tooDark.value = dark
+            socketManager.current?.emit(
+                SocketEvents.SESSION_LIGHTING,
+                JSONObject().put("sessionId", sessionId).put("source", "secondary")
+                    .put("dark", dark).put("luma", lightMeter.luma),
+            )
+        }
     }
+
+    // ── Low light ─────────────────────────────────────────────────────────────
+    private val lightMeter = LightMeter()
+    private val _tooDark = MutableStateFlow(false)
+    /** True while the camera has been too dark for a reliable room scan. */
+    val tooDark: StateFlow<Boolean> = _tooDark.asStateFlow()
 
     // ── Socket signals ──────────────────────────────────────────────────────
 

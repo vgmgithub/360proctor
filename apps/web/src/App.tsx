@@ -47,6 +47,7 @@ import {
   ANGLE_SAME_TIMEOUT_MS, APP_VERSION, APP_BUILD_TAG,
   SCREEN_TRACK_MIN_HITS, SCREEN_TRACK_WRAP_TAIL_TICKS,
   SCAN_MIN_DISTINCT_SCENES, SCAN_SCENE_MIN_SAMPLES, SCAN_LAPTOP_SEEN_MIN_FRAMES,
+  LOW_LIGHT_LUMA, LOW_LIGHT_RECOVER_LUMA, LOW_LIGHT_SUSTAIN_MS,
 } from './lib/constants.js';
 import type { FlagStatus, FlagSnapshot, TimelineSnapshot, DetectedObject, RtcState, PairingState, CamState, SecScanState, PrimaryState, DebugFlagInputs } from './lib/types.js';
 import { SifyLogo } from './components/SifyLogo.js';
@@ -344,6 +345,35 @@ function PrimaryView() {
     if (alertTimerRef.current) clearTimeout(alertTimerRef.current);
     alertTimerRef.current = setTimeout(() => setActiveAlert(null), durationMs);
   }, []);
+
+  // ── Low light on the LAPTOP webcam (v3.5.50) ────────────────────────────────
+  // Sample the webcam into a tiny canvas once a second; warn when the average
+  // brightness stays low for ~2 s (same limits as the phone).
+  useEffect(() => {
+    if (!['paired', 'scanning', 'processing', 'front_cam', 'ready', 'exam'].includes(state)) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 32; canvas.height = 24;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    let dark = false, since = 0;
+    const id = setInterval(() => {
+      const v = localVideoRef.current;
+      if (!ctx || !v || v.readyState < 2) return;
+      ctx.drawImage(v, 0, 0, 32, 24);
+      const d = ctx.getImageData(0, 0, 32, 24).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const luma = sum / (d.length / 4);
+      const want = dark ? luma < LOW_LIGHT_RECOVER_LUMA : luma < LOW_LIGHT_LUMA;
+      if (want === dark) { since = 0; return; }
+      if (!since) since = Date.now();
+      if (Date.now() - since < LOW_LIGHT_SUSTAIN_MS) return;
+      dark = want; since = 0;
+      showAlert(dark
+        ? '💡 Your laptop camera is too dark — please sit in a well-lit place or turn on a light.'
+        : '✅ Laptop camera lighting is OK now', dark ? 12000 : 4000);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [state, showAlert]);
 
   // Capped at 40 — an advisory feed running the whole exam could otherwise grow
   // unbounded; the newest evidence is what matters for the timeline strip.

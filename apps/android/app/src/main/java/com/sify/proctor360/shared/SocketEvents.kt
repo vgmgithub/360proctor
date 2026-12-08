@@ -29,6 +29,7 @@ object SocketEvents {
     const val SESSION_ROOM_PAUSED   = "session:roomPaused"
     const val SESSION_PHONE_MOVED   = "session:phoneMoved"
     const val SESSION_DEVICE_STATUS = "session:deviceStatus"
+    const val SESSION_LIGHTING      = "session:lighting"
     const val PING                  = "health:ping"
     const val PONG                  = "health:pong"
 
@@ -59,6 +60,7 @@ object SocketEvents {
         SESSION_ROOM_PAUSED,
         SESSION_PHONE_MOVED,
         SESSION_DEVICE_STATUS,
+        SESSION_LIGHTING,
         PING,
         PONG,
     )

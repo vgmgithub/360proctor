@@ -61,4 +61,12 @@ object ScanConstants {
     val LABEL_SCREEN = setOf("laptop", "tv", "monitor", "screen", "computer", "notebook")
     // ML Kit may return any of these for a laptop depending on model version
     val LABEL_LAPTOP = setOf("laptop", "computer", "notebook", "personal computer")
+
+    // ── Low light ────────────────────────────────────────────────────────────
+    /** Mean frame brightness (0-255) below which the room is too dark to scan */
+    const val LOW_LIGHT_LUMA = 55
+    /** Brightness needed to clear the warning again (hysteresis) */
+    const val LOW_LIGHT_RECOVER_LUMA = 70
+    /** Must stay dark (or bright again) this long before the verdict changes */
+    const val LOW_LIGHT_SUSTAIN_MS = 2_000L
 }

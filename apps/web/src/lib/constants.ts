@@ -6,8 +6,8 @@ import { EXAM_FLAGS, EXAM_FLAG_TYPES, type ExamFlagType, type UnpairReason } fro
 // bundle (PWAs are notorious for a stale cached build silently sticking
 // around). Bump BOTH values on every change that ships; this is the single
 // source of truth other code should not duplicate.
-export const APP_VERSION   = 'v3.5.49';
-export const APP_BUILD_TAG = 'phone-gaze-relative'; // short slug for the latest change, for a quick "is this the one?" check
+export const APP_VERSION   = 'v3.5.50';
+export const APP_BUILD_TAG = 'low-light-alert'; // short slug for the latest change, for a quick "is this the one?" check
 
 export const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? (import.meta.env.DEV ? window.location.origin : 'http://localhost:4000');
 export const API_BASE   = (import.meta.env.VITE_API_BASE as string) || `${SERVER_URL}/api`;
@@ -222,6 +222,10 @@ export const LOOKING_AWAY_DOMINANCE     = 1.2;  // winning axis must beat the ru
 // sees a profile (or loses the face entirely). "Facing the phone" = phone view
 // clearly more frontal than the laptop's, sustained past FACING_PHONE_MS.
 // Consecutive 1 Hz ticks with no face before 'face not visible' shows on both devices.
+// Low light: mean camera brightness 0-255 (same limits as the phone app).
+export const LOW_LIGHT_LUMA         = 55;
+export const LOW_LIGHT_RECOVER_LUMA = 70;
+export const LOW_LIGHT_SUSTAIN_MS   = 2000;
 export const FACE_MISSING_TICKS   = 2;
 export const FACING_PHONE_MS      = 900;  // must persist this long before nudging (≈2 pose ticks)
 // Frontal-vs-profile discrimination from the eye-span ratio (see readFacePose).

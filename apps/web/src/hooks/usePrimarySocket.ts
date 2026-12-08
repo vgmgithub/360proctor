@@ -4,7 +4,7 @@ import {
   SocketEvents,
   type SessionJoinPayload, type SessionPairedPayload, type SessionUnpairedPayload,
   type ScanHeadingPayload, type RtcAnswerPayload, type RtcIcePayload, type RtcOfferPayload,
-  type RtcRestartRequestPayload, type PhoneMovedPayload, type DeviceStatusPayload,
+  type RtcRestartRequestPayload, type PhoneMovedPayload, type DeviceStatusPayload, type LightingPayload,
   type ExamFlagAckPayload, type ExamFlagType, type RoomPausedPayload, type SessionClosedPayload,
 } from '@360/shared';
 import { createSocket } from '../socket.js';
@@ -217,6 +217,13 @@ export function usePrimarySocket(p: PrimarySocketParams): void {
       } else if (payload.network === 'good' && prev && prev.network !== 'good') {
         p.showAlert('✅ Phone network recovered', 4000);
       }
+    });
+
+    // ── Low light on the phone camera ───────────────────────────────────────
+    socket.on(SocketEvents.SESSION_LIGHTING, (payload: LightingPayload) => {
+      p.showAlert(payload.dark
+        ? '💡 The room is too dark for the phone camera — please sit in a well-lit place or turn on a light.'
+        : '✅ Room lighting is OK now', payload.dark ? 12000 : 4000);
     });
 
     // ── Session terminated by server ─────────────────────────────────────────

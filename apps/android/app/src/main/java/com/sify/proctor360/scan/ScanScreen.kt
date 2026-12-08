@@ -50,6 +50,7 @@ fun ScanScreen(
 ) {
     val cameraPermission = rememberPermissionState(Manifest.permission.CAMERA)
     val state by viewModel.state.collectAsState()
+    val tooDark by viewModel.tooDark.collectAsState()
 
     LaunchedEffect(sessionId) {
         viewModel.sessionId = sessionId
@@ -213,6 +214,25 @@ fun ScanScreen(
                 body = "The exam session was closed by the examiner.",
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
+        }
+
+        // Low light: ask the candidate to move somewhere well lit.
+        if (tooDark) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(12.dp)
+                    .fillMaxWidth()
+                    .background(Color(0xFFF57C00), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    "💡 The room is too dark — please sit in a well-lit place or turn on a light before scanning.",
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
     }
 }

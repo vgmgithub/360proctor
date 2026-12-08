@@ -34,7 +34,7 @@ import {
   type ScanHeadingPayload,
   type RoomPausedPayload,
   type PhoneMovedPayload,
-  type DeviceStatusPayload,
+  type DeviceStatusPayload, type LightingPayload,
 } from '@360/shared';
 import { verifyToken } from '../lib/token.js';
 import { verifyIntegrity } from '../lib/integrity.js';
@@ -309,6 +309,16 @@ export function registerSocketHandlers(io: SocketIOServer): void {
         sessionId: p.sessionId,
         eventType: 'device_status',
         payload:   { batteryPct: p.batteryPct, charging: p.charging, network: p.network },
+      }).catch(() => {});
+    });
+
+    // ── Low light: relay to the other device + proctors, keep in the log ──
+    socket.on(SocketEvents.SESSION_LIGHTING, (p: LightingPayload) => {
+      socket.to(`session:${p.sessionId}`).emit(SocketEvents.SESSION_LIGHTING, p);
+      io.to('proctors').emit(SocketEvents.SESSION_LIGHTING, p);
+      SessionEvent.create({
+        sessionId: p.sessionId, eventType: 'lighting',
+        payload: { source: p.source, dark: p.dark, luma: p.luma },
       }).catch(() => {});
     });
 

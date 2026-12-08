@@ -56,6 +56,7 @@ export const SocketEvents = {
   // Phone health (secondary → primary + proctors): battery and network quality,
   // sent when they change. Advisory only — never counted.
   SESSION_DEVICE_STATUS: 'session:deviceStatus',
+  SESSION_LIGHTING:      'session:lighting',
 
   // Health
   PING: 'health:ping',

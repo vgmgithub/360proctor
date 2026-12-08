@@ -184,6 +184,14 @@ export interface PhoneMovedPayload {
 // 'weak' = the phone's video upload is bandwidth-limited or its network is not
 // validated; 'offline' is only ever seen after a reconnect, describing the gap.
 export type NetworkQuality = 'good' | 'weak' | 'offline';
+/** Camera too dark (mean luma 0-255 below the limit for ~2 s), or recovered. */
+export interface LightingPayload {
+  sessionId: string;
+  source:    'primary' | 'secondary';
+  dark:      boolean;
+  luma:      number;
+}
+
 export interface DeviceStatusPayload {
   sessionId: string;
   batteryPct: number;  // 0–100

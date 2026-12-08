@@ -124,6 +124,7 @@ const EVENT_ICON: Record<string, string> = {
   looking_away_start:    '👀',
   looking_away_end:      '✅',
   device_status:         '🔋',
+  lighting:              '💡',
   session_resumed:       '🔁',
 };
 
