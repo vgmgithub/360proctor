@@ -149,6 +149,12 @@ fun ExamMonitorScreen(
                 .padding(top = 48.dp)
                 .fillMaxWidth(),
         ) {
+            if (uiState.showFacingPhoneBanner) {
+                AlertBanner("📱 Please face the primary screen — don't look at this phone", Color(0xFFD32F2F))
+            }
+            if (uiState.showPhoneMovedBanner) {
+                AlertBanner("📳 Phone moved — rechecking camera angle…", Color(0xFFFFA000))
+            }
             if (uiState.roomPaused) {
                 AlertBanner("⚠ Camera feed paused — stay in front of the camera", Color(0xFFFFA000))
             }

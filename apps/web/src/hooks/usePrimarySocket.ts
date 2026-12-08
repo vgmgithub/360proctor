@@ -9,7 +9,7 @@ import {
 } from '@360/shared';
 import { createSocket } from '../socket.js';
 import type { PrimaryState, FlagStatus, TimelineSnapshot } from '../lib/types.js';
-import { FLAG_CONFIG, ADVISORY_CONFIG } from '../lib/constants.js';
+import { FLAG_CONFIG, ADVISORY_CONFIG, ANGLE_RECHECK_WINDOW_MS } from '../lib/constants.js';
 import { captureVideoFrame } from '../lib/media.js';
 
 export interface PrimarySocketParams {
@@ -31,6 +31,7 @@ export interface PrimarySocketParams {
   // could make the re-check never actually land (see the handler below).
   lastAngleCheckRef: MutableRefObject<number>;
   angleGaveUpRef: MutableRefObject<boolean>;
+  angleRecheckUntilRef: MutableRefObject<number>;
 
   setState: Dispatch<SetStateAction<PrimaryState>>;
   setFlagStatuses: (updater: (prev: Partial<Record<ExamFlagType, FlagStatus>>) => Partial<Record<ExamFlagType, FlagStatus>>) => void;
@@ -167,6 +168,7 @@ export function usePrimarySocket(p: PrimarySocketParams): void {
       p.lastAngleCheckRef.current = 0;  // sample on the very next tick — no cadence wait (v3.5.41)
       p.angleGaveUpRef.current = false; // fresh verdicts must APPLY, not be swallowed by the latch (v3.5.41)
       p.setAngleVerified(false);        // old placement's verification is void after a physical move (v3.5.41)
+      p.angleRecheckUntilRef.current = Date.now() + ANGLE_RECHECK_WINDOW_MS; // unfreeze the mid-exam angle check
       p.showAlert('📳 Phone position changed — rechecking camera angle…', 6000);
       const frame = p.localVideoRef.current ? captureVideoFrame(p.localVideoRef.current) : null;
       if (frame) {

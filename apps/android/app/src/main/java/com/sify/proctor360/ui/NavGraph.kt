@@ -148,6 +148,18 @@ fun ProctorNavGraph() {
         if (showDisconnectOverlay) {
             DisconnectOverlay(sessionId = connVm.sessionId)
         }
+
+        Text(
+            "v${com.sify.proctor360.BuildConfig.VERSION_NAME} (${com.sify.proctor360.BuildConfig.VERSION_CODE})",
+            color = Color.White.copy(alpha = 0.6f),
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(4.dp)
+                .background(Color.Black.copy(alpha = 0.4f))
+                .padding(horizontal = 4.dp, vertical = 1.dp),
+        )
     } // end Box
 }
 

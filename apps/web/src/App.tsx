@@ -113,6 +113,7 @@ function PrimaryView() {
   const [angleWarnLeft, setAngleWarnLeft] = useState<number | null>(null);
   const [lookingAway,   setLookingAway]   = useState(false);
   const [lookingAwayDir, setLookingAwayDir] = useState<LookAwayDirection | null>(null); // L/R/U/D
+  const [facingPhone,   setFacingPhone]   = useState(false); // candidate looking at the phone mid-exam
   // v3.5.14 — debug overlay: live face-yaw readouts for both cameras, for tuning thresholds.
   const [debug,         setDebug]         = useState(false);
   const [debugFlag,     setDebugFlag]     = useState<'angle' | ExamFlagType>('angle');
@@ -194,6 +195,7 @@ function PrimaryView() {
   const angleSamplesRef      = useRef<boolean[]>([]); // rolling "different angle?" samples
   const angleConfirmStartRef = useRef<number>(0);     // when angle sampling began (timeout fallback)
   const angleGaveUpRef       = useRef(false);         // same-angle timeout gave up → stop re-blocking (v3.5.38)
+  const angleRecheckUntilRef = useRef<number>(0);     // mid-exam: angle re-measured only until this time (set on phone move)
   const lookingAwayStreakRef = useRef(0);
   const lookingAwayActiveRef = useRef(false);
   const lookingAwayDirRef    = useRef<LookAwayDirection | null>(null); // current away direction
@@ -362,7 +364,7 @@ function PrimaryView() {
   usePrimarySocket({
     socketRef, primaryTokenRef, stateRef, pcRef, sessionIdRef, scanHeadingRef, scanHeadingSeenRef, terminatingFlagRef,
     localVideoRef, angleSamplesRef, angleConfirmStartRef, angleOkRef,
-    lastAngleCheckRef, angleGaveUpRef, // v3.5.41 — phone-move re-check completion
+    lastAngleCheckRef, angleGaveUpRef, angleRecheckUntilRef, // v3.5.41 — phone-move re-check completion
     setState, setFlagStatuses, setAngleOk, setAngleVerified, showAlert, addAdvisorySnapshot, setLastPhoneMoved,
   });
 
@@ -390,12 +392,12 @@ function PrimaryView() {
     scanDetectionsRef, scanPrimaryFramesRef, scanPrimaryPersonFramesRef, scanScreenWindowRef, scanHeadingRef,
     scanAbsentStreakRef, scanLeftSeatRef, scanLeftSeatFrameRef,
     scanTickRef, scanScreenTracksRef, scanLastAnyScreenTickRef, scanLaptopFramesRef, scanSceneKeyframesRef,
-    faceApiRef, debugRef, faceStreakRef, angleOkRef, lastAngleCheckRef, angleSamplesRef, angleConfirmStartRef, angleGaveUpRef,
+    faceApiRef, debugRef, faceStreakRef, angleOkRef, lastAngleCheckRef, angleSamplesRef, angleConfirmStartRef, angleGaveUpRef, angleRecheckUntilRef,
     pitchBaselineRef, lastPPoseRef, lastSPoseRef, lastYawTimeRef, lastAlertedAngleOkRef,
     facingPhoneRef, secFacingSinceRef, lastSecHintRef, lastSecAngleWarnRef, lastSecExamActiveRef,
     lookingAwayStreakRef, lookingAwayActiveRef, lookingAwayDirRef,
     setAiLoadError, setAiReady, setDebugVals, setFaceCount, setFaceStreak, setExamEnabled,
-    setAngleOk, setAngleVerified, setState, setLookingAway, setLookingAwayDir, setFlagSnapshots,
+    setAngleOk, setAngleVerified, setState, setLookingAway, setLookingAwayDir, setFacingPhone, setFlagSnapshots,
     showAlert, addAdvisorySnapshot,
     setAngleBuffer, setDebugFlagInputs, setRoomStale, setLastFramesDecoded,
   });
@@ -681,6 +683,7 @@ function PrimaryView() {
     angleSamplesRef.current   = [];
     angleConfirmStartRef.current = 0;
     angleGaveUpRef.current    = false;
+    angleRecheckUntilRef.current = 0;
     angleOkRef.current        = null;
     setAngleOk(null);
     setAngleVerified(false);
@@ -691,6 +694,7 @@ function PrimaryView() {
     lastSecAngleWarnRef.current = false;
     secFacingSinceRef.current   = 0;
     facingPhoneRef.current      = false;
+    setFacingPhone(false);
     lastPPoseRef.current      = null;
     lastSPoseRef.current      = null;
     lastYawTimeRef.current    = 0;
@@ -1227,6 +1231,11 @@ function PrimaryView() {
             {lookingAway && (
               <div className="looking-away-banner" role="alert">
                 👀 Candidate is {lookAwayLabel(lookingAwayDir)} — <strong>face the laptop</strong>
+              </div>
+            )}
+            {facingPhone && (
+              <div className="looking-away-banner" role="alert">
+                📱 You are looking at the phone — <strong>please face the primary screen</strong>
               </div>
             )}
             <section className="card card--exam-active">

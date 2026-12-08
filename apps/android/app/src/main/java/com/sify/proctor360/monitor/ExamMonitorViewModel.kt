@@ -3,6 +3,10 @@ package com.sify.proctor360.monitor
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.RectF
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -41,6 +45,9 @@ data class ExamMonitorUiState(
     val showCallBanner: Boolean = false,
     val showPinExitBanner: Boolean = false,
     val showBgBanner: Boolean = false,
+    // Phone motion + gaze guidance
+    val showPhoneMovedBanner: Boolean = false,
+    val showFacingPhoneBanner: Boolean = false,
 )
 
 // ── Detection helpers ─────────────────────────────────────────────────────────
@@ -138,11 +145,99 @@ class ExamMonitorViewModel @Inject constructor(
             val active = obj.optBoolean("active", false)
             _state.value = _state.value.copy(roomPaused = active)
         }
+        // The laptop analyses this phone's video stream and tells us whether the
+        // phone sits at the same angle as the laptop and whether the candidate is
+        // looking at the phone instead of the primary screen.
         socket.on(SocketEvents.SESSION_FACE_ALERT) { args ->
             val obj = args.firstOrNull() as? JSONObject ?: return@on
             val warn = obj.optBoolean("angleWarn", false)
-            _state.value = _state.value.copy(angleWarn = warn)
+            val facingPhone = obj.optString("hint", "ok") == "facing_phone"
+            _state.value = _state.value.copy(angleWarn = warn, showFacingPhoneBanner = facingPhone)
         }
+    }
+
+    // ── Phone motion (orientation change + shake) ─────────────────────────────
+
+    private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+    private val rotSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+        ?: sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+    private val linAccSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+
+    private val currentQuat = FloatArray(4)
+    private var hasQuat = false
+    private var baselineQuat: FloatArray? = null
+    private var baselineNotBeforeMs = 0L
+    private var lastPhoneMovedMs = 0L
+    private var movedBannerJob: Job? = null
+
+    private val motionListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            val now = System.currentTimeMillis()
+            if (now < baselineNotBeforeMs) return  // still settling (Take Exam tap / previous move)
+            when (event.sensor.type) {
+                Sensor.TYPE_GAME_ROTATION_VECTOR, Sensor.TYPE_ROTATION_VECTOR -> {
+                    SensorManager.getQuaternionFromVector(currentQuat, event.values)
+                    hasQuat = true
+                    val base = baselineQuat
+                    if (base == null) {
+                        baselineQuat = currentQuat.copyOf()
+                        return
+                    }
+                    val delta = quatAngleDeg(base, currentQuat)
+                    if (delta >= MonitorConstants.PHONE_MOVED_THRESHOLD_DEG) onPhoneMoved(delta, "rotated")
+                }
+                Sensor.TYPE_LINEAR_ACCELERATION -> {
+                    if (baselineQuat == null) return
+                    val (x, y, z) = Triple(event.values[0], event.values[1], event.values[2])
+                    val mag = kotlin.math.sqrt(x * x + y * y + z * z)
+                    if (mag >= MonitorConstants.PHONE_SHAKE_ACCEL_MS2) {
+                        val delta = baselineQuat?.takeIf { hasQuat }?.let { quatAngleDeg(it, currentQuat) } ?: 0.0
+                        onPhoneMoved(delta, "shake")
+                    }
+                }
+            }
+        }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+
+    private fun startMotionDetection() {
+        baselineQuat = null
+        hasQuat = false
+        baselineNotBeforeMs = System.currentTimeMillis() + MonitorConstants.PHONE_MOVED_SETTLE_MS
+        rotSensor?.let { sensorManager.registerListener(motionListener, it, SensorManager.SENSOR_DELAY_UI) }
+        linAccSensor?.let { sensorManager.registerListener(motionListener, it, SensorManager.SENSOR_DELAY_UI) }
+    }
+
+    private fun stopMotionDetection() {
+        sensorManager.unregisterListener(motionListener)
+        movedBannerJob?.cancel()
+    }
+
+    private fun onPhoneMoved(delta: Double, reason: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastPhoneMovedMs < MonitorConstants.PHONE_MOVED_DEBOUNCE_MS) return
+        lastPhoneMovedMs = now
+        Log.d(TAG, "phone moved ($reason) Δ=${delta.toInt()}° — asking laptop to recheck angle")
+        // The new resting position becomes the baseline once the phone settles.
+        baselineQuat = null
+        baselineNotBeforeMs = now + MonitorConstants.PHONE_MOVED_SETTLE_MS
+        // Laptop resets its angle check on this event and re-sends angleWarn.
+        socketManager.current?.emit(
+            SocketEvents.SESSION_PHONE_MOVED,
+            JSONObject().put("sessionId", sessionId).put("headingDelta", delta),
+        )
+        _state.value = _state.value.copy(showPhoneMovedBanner = true)
+        movedBannerJob?.cancel()
+        movedBannerJob = viewModelScope.launch {
+            delay(MonitorConstants.PHONE_MOVED_BANNER_MS)
+            _state.value = _state.value.copy(showPhoneMovedBanner = false)
+        }
+    }
+
+    /** Total rotation between two unit quaternions [w,x,y,z], in degrees. */
+    private fun quatAngleDeg(a: FloatArray, b: FloatArray): Double {
+        val dot = kotlin.math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]).coerceAtMost(1f)
+        return Math.toDegrees(2.0 * kotlin.math.acos(dot.toDouble()))
     }
 
     // ── Exam monitoring loop ──────────────────────────────────────────────────
@@ -153,10 +248,12 @@ class ExamMonitorViewModel @Inject constructor(
         lockdownManager.flagEmitter = { flag -> handleLockdownFlag(flag) }
         lockdownManager.startListening()
         lockdownManager.startPinning()
+        startMotionDetection()
         loopJob = viewModelScope.launch { monitorLoop() }
     }
 
     fun stopMonitoring() {
+        stopMotionDetection()
         lockdownManager.stopListening()
         lockdownManager.stopPinning()
         lockdownManager.flagEmitter = null
@@ -309,6 +406,7 @@ class ExamMonitorViewModel @Inject constructor(
     override fun onCleared() {
         super.onCleared()
         loopJob?.cancel()
+        stopMotionDetection()
         runCatching { faceLandmarker.close() }
     }
 

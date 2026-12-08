@@ -51,6 +51,11 @@ object MonitorConstants {
     // ── Phone moved (IMU) ────────────────────────────────────────────────────
     const val PHONE_MOVED_THRESHOLD_DEG = 20.0
     const val PHONE_MOVED_DEBOUNCE_MS = 8_000L
+    /** Linear acceleration (m/s², gravity removed) above which the phone counts as picked up/shaken */
+    const val PHONE_SHAKE_ACCEL_MS2 = 4.0f
+    /** Wait after exam start / a detected move before (re)capturing the resting baseline */
+    const val PHONE_MOVED_SETTLE_MS = 3_000L
+    const val PHONE_MOVED_BANNER_MS = 6_000L
 
     // ── Frozen feed ──────────────────────────────────────────────────────────
     /** Suppress secondary violations after this many ticks with no new frame */

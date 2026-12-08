@@ -247,6 +247,12 @@ class FaceCheckViewModel @Inject constructor(
     }
 
     private fun publishState() {
+        // Never overwrite terminal/navigation states set from outside the loop
+        val current = _state.value
+        if (current is FaceCheckState.Proceed ||
+            current is FaceCheckState.Terminated ||
+            current is FaceCheckState.RescanRequested) return
+
         val streak = personStreak
         val personReady = streak >= MonitorConstants.FACE_STREAK_REQ
         val angleAllowsProceed = angleOk == true || angleGaveUp
@@ -341,7 +347,7 @@ class FaceCheckViewModel @Inject constructor(
         super.onCleared()
         loopJob?.cancel()
         sensorManager.unregisterListener(sensorListener)
-        faceLandmarker.close()
+        runCatching { faceLandmarker.close() }
     }
 
     companion object { private const val TAG = "FaceCheckViewModel" }

@@ -102,6 +102,7 @@ export interface DetectionLoopParams {
   // continuing "same angle" verdict stops re-blocking. Cleared on reposition
   // (a recovered "different" verdict) or face loss. (v3.5.38)
   angleGaveUpRef: MutableRefObject<boolean>;
+  angleRecheckUntilRef: MutableRefObject<number>;
   pitchBaselineRef: MutableRefObject<number | null>;
   lastPPoseRef: MutableRefObject<FacePose | null>;
   lastSPoseRef: MutableRefObject<FacePose | null>;
@@ -141,6 +142,7 @@ export interface DetectionLoopParams {
   setState: (v: PrimaryState) => void;
   setLookingAway: (v: boolean) => void;
   setLookingAwayDir: (v: LookAwayDirection | null) => void;
+  setFacingPhone: (v: boolean) => void;
   setFlagSnapshots: (updater: (prev: Partial<Record<ExamFlagType, FlagSnapshot[]>>) => Partial<Record<ExamFlagType, FlagSnapshot[]>>) => void;
 
   // Candidate-facing alert, owned by the caller (feeds the exam banner + event log)
@@ -628,7 +630,10 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
                   sample = true; // phone face unreadable while present → steep profile → different
                 }
 
-                if (sample !== null) {
+                // Mid-exam the verdict stays as it was at Take Exam unless the
+                // phone reported a physical move (SESSION_PHONE_MOVED opens the window).
+                const angleFrozen = curState === 'exam' && now > p.angleRecheckUntilRef.current;
+                if (sample !== null && !angleFrozen) {
                   const buf = p.angleSamplesRef.current;
                   // Fast recovery: if verdict was "same angle" and we now see a
                   // "different" sample, the user has repositioned the phone. Clear
@@ -842,6 +847,7 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
 
             const angleWarnNow  = p.angleOkRef.current === false;
             const examActiveNow = curState === 'exam';
+            p.setFacingPhone(hint === 'facing_phone' && examActiveNow);
             if (hint !== p.lastSecHintRef.current || angleWarnNow !== p.lastSecAngleWarnRef.current ||
                 examActiveNow !== p.lastSecExamActiveRef.current) {
               p.lastSecHintRef.current       = hint;

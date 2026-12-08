@@ -24,7 +24,7 @@ class FaceLandmarkerHelper(context: Context) : AutoCloseable {
 
     init {
         val baseOptions = BaseOptions.builder()
-            .setModelAssetPath("face_landmarker.task")
+            .setModelAssetPath("models/face_landmarker.task")
             .build()
         val opts = FaceLandmarkerOptions.builder()
             .setBaseOptions(baseOptions)

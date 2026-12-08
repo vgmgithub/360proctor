@@ -6,8 +6,8 @@ import type { ExamFlagType, UnpairReason } from '@360/shared';
 // bundle (PWAs are notorious for a stale cached build silently sticking
 // around). Bump BOTH values on every change that ships; this is the single
 // source of truth other code should not duplicate.
-export const APP_VERSION   = 'v3.5.42';
-export const APP_BUILD_TAG = 'looking-away-pitch-fix'; // short slug for the latest change, for a quick "is this the one?" check
+export const APP_VERSION   = 'v3.5.43';
+export const APP_BUILD_TAG = 'angle-freeze-mid-exam'; // short slug for the latest change, for a quick "is this the one?" check
 
 export const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? (import.meta.env.DEV ? window.location.origin : 'http://localhost:4000');
 export const API_BASE   = (import.meta.env.VITE_API_BASE as string) || `${SERVER_URL}/api`;
@@ -146,6 +146,10 @@ export const ANGLE_SAMPLE_INTERVAL_MS = 900;  // how often to take an angle samp
 // (examiner should eyeball the placement). Longer than the null timeout above:
 // the candidate needs time to physically reposition before we give up. (v3.5.38)
 export const ANGLE_SAME_TIMEOUT_MS = 25000;
+// Mid-exam the angle verdict is frozen: eyeRatio tracks head turns, not phone
+// placement, so normal head movement read as "angle changed". It is only
+// re-measured for this long after the phone reports a physical move.
+export const ANGLE_RECHECK_WINDOW_MS = 20000;
 
 // ── Looking-away: left/right (yaw) + up/down (pitch) (v3.5.24, rebuilt v3.5.42) ──
 // Yaw magnitude on the primary camera that triggers a left/right "looking away".
