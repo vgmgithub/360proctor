@@ -6,8 +6,8 @@ import { EXAM_FLAGS, EXAM_FLAG_TYPES, type ExamFlagType, type UnpairReason } fro
 // bundle (PWAs are notorious for a stale cached build silently sticking
 // around). Bump BOTH values on every change that ships; this is the single
 // source of truth other code should not duplicate.
-export const APP_VERSION   = 'v3.5.45';
-export const APP_BUILD_TAG = 'itest-autoproctor-profile'; // short slug for the latest change, for a quick "is this the one?" check
+export const APP_VERSION   = 'v3.5.46';
+export const APP_BUILD_TAG = 'direct-phone-gaze-only'; // short slug for the latest change, for a quick "is this the one?" check
 
 export const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? (import.meta.env.DEV ? window.location.origin : 'http://localhost:4000');
 export const API_BASE   = (import.meta.env.VITE_API_BASE as string) || `${SERVER_URL}/api`;
@@ -228,6 +228,14 @@ export const FACING_PHONE_MS      = 900;  // must persist this long before nudgi
 // ("eyeR") so it can be set against real values.
 export const FRONTAL_EYE_RATIO    = 0.20; // eye-span ÷ face-box width above which = frontal
 export const FRONTAL_RATIO_MARGIN = 0.05; // phone eyeRatio must beat the laptop's by this much
+// "Looking DIRECTLY at the phone" (v3.5.46) — stricter than merely "frontal":
+// the phone must see the face square-on (wide eye span AND nose centred between
+// the eyes). A partial turn toward the phone is NOT this — it is left to the
+// normal looking-away check instead.
+export const DIRECT_EYE_RATIO     = 0.30; // eye-span ÷ face-box width for a square-on face
+export const DIRECT_MAX_YAW       = 0.12; // |nose offset along eye line ÷ eye span| for a square-on face
+export const DIRECT_RATIO_MARGIN  = 0.10; // phone eyeRatio must beat the laptop's by this much
+export const DIRECT_GAZE_MS       = 1500; // sustained this long before the warning
 
 // ── Sustained-violation streaks (v3.5.25) ────────────────────────────────────
 // The single biggest false-positive cause was a per-frame signal wired straight

@@ -131,8 +131,8 @@ fun ProctorNavGraph() {
             LaunchedEffect(Unit) { connVm.saveStage(SessionStore.STAGE_EXAM) }
             ExamMonitorScreen(
                 sessionId = sid,
-                onTerminated = {
-                    navController.navigate(Route.terminated(null)) {
+                onTerminated = { reason ->
+                    navController.navigate(Route.terminated(reason?.let { android.net.Uri.encode(it) })) {
                         popUpTo(0) { inclusive = true }
                     }
                 }

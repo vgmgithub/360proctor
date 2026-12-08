@@ -8,7 +8,8 @@ import {
   type ExamFlagAckPayload, type ExamFlagType, type RoomPausedPayload, type SessionClosedPayload,
 } from '@360/shared';
 import { createSocket } from '../socket.js';
-import type { PrimaryState, FlagStatus, TimelineSnapshot } from '../lib/types.js';
+import type { PrimaryState, FlagStatus, TimelineSnapshot, FlagSnapshot } from '../lib/types.js';
+import { EXAM_FLAGS } from '@360/shared';
 import { FLAG_CONFIG, ADVISORY_CONFIG, ANGLE_RECHECK_WINDOW_MS, LOW_BATTERY_PCT } from '../lib/constants.js';
 import { captureVideoFrame } from '../lib/media.js';
 
@@ -21,7 +22,10 @@ export interface PrimarySocketParams {
   scanHeadingRef: MutableRefObject<number | null>;
   scanHeadingSeenRef: MutableRefObject<boolean>;
   terminatingFlagRef: MutableRefObject<ExamFlagType | null>;
+  terminatingCountRef: MutableRefObject<number | null>;
   localVideoRef: RefObject<HTMLVideoElement>;
+  remoteVideoRef: RefObject<HTMLVideoElement>;
+  setFlagSnapshots: (updater: (prev: Partial<Record<ExamFlagType, FlagSnapshot[]>>) => Partial<Record<ExamFlagType, FlagSnapshot[]>>) => void;
   // Angle-check refs — reset on a phone-movement signal so the vision check
   // re-evaluates fresh instead of trusting samples from before the move. (v3.5.34)
   angleSamplesRef: MutableRefObject<boolean[]>;
@@ -128,6 +132,8 @@ export function usePrimarySocket(p: PrimarySocketParams): void {
         [payload.flagType]: { count: payload.count, threshold: payload.threshold, remaining: payload.remaining },
       }));
       if (payload.remaining === 0) p.terminatingFlagRef.current = payload.flagType;
+      // Phone-raised flag: keep evidence from the phone's video on the laptop too.
+      if (payload.source === 'secondary') captureEvidence(payload.flagType);
       const cfg = FLAG_CONFIG[payload.flagType];
       p.showAlert(`${cfg.icon} ${cfg.label} — Warning ${payload.count}/${payload.threshold} · ${payload.remaining} remaining`);
     });
@@ -214,9 +220,31 @@ export function usePrimarySocket(p: PrimarySocketParams): void {
     });
 
     // ── Session terminated by server ─────────────────────────────────────────
-    socket.on(SocketEvents.SESSION_CLOSED, (_p: SessionClosedPayload) => {
+    // Terminated at the flag limit: always record WHICH flag ended it, and make
+    // sure there is at least one snapshot to show on the terminated screen.
+    socket.on(SocketEvents.SESSION_CLOSED, (payload: SessionClosedPayload) => {
+      if (payload.flagType) {
+        p.terminatingFlagRef.current = payload.flagType;
+        p.terminatingCountRef.current = payload.flagCount ?? null;
+        captureEvidence(payload.flagType, true);
+      }
       p.setState('terminated');
     });
+
+    function captureEvidence(flagType: ExamFlagType, onlyIfNone = false) {
+      const def = EXAM_FLAGS.find(f => f.type === flagType);
+      const fromPhone = !!def && !(def.raisedBy as readonly string[]).includes('primary');
+      const video = (fromPhone ? p.remoteVideoRef.current : p.localVideoRef.current)
+        ?? p.remoteVideoRef.current ?? p.localVideoRef.current;
+      const frame = video ? captureVideoFrame(video) : null;
+      if (!frame) return;
+      const ts = Date.now();
+      p.setFlagSnapshots(prev => {
+        const snaps = prev[flagType] ?? [];
+        if (onlyIfNone && snaps.length > 0) return prev;
+        return { ...prev, [flagType]: [...snaps, { ts, frame, source: fromPhone ? 'secondary' : 'primary' }].slice(-8) };
+      });
+    }
 
     return () => { socket.removeAllListeners(); socket.disconnect(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps

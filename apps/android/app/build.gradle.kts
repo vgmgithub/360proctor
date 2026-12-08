@@ -17,8 +17,8 @@ android {
         applicationId = "com.sify.proctor360"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.0.3-beta"
+        versionCode = 10
+        versionName = "1.0.4-beta"
 
         // Server endpoints mirror apps/web/.env.production. Override per build type below.
         buildConfigField("String", "SERVER_URL", "\"https://saasdemo.sifyitest.com\"")

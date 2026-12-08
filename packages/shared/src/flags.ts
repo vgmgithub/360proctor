@@ -12,6 +12,7 @@ export const EXAM_FLAGS = [
   { type: "call_received", label: "Call Received", icon: "📞", threshold: 2, raisedBy: ["secondary"] },
   { type: "call_answered", label: "Call Answered", icon: "📞", threshold: 2, raisedBy: ["secondary"] },
   { type: "screen_off_attempt", label: "Phone Screen Off", icon: "🌙", threshold: 3, raisedBy: ["secondary"] },
+  { type: "phone_moved", label: "Phone Moved", icon: "📳", threshold: 3, raisedBy: ["secondary"] },
 ] as const;
 
 export type ExamFlagDef  = (typeof EXAM_FLAGS)[number];

@@ -211,6 +211,7 @@ function PrimaryView() {
   const lastYawTimeRef     = useRef(0);                     // when those poses were captured
   const lastAlertedAngleOkRef = useRef<boolean | null>(null); // last verdict the mid-exam alert reacted to (v3.5.39)
   const terminatingFlagRef = useRef<ExamFlagType | null>(null); // flag that hit 0 remaining
+  const terminatingCountRef = useRef<number | null>(null);      // its count at termination
   // Frozen room-feed detection (v3.5.31): true while the phone's inbound video
   // has stopped advancing frames despite WebRTC reporting "connected".
   const roomStaleRef          = useRef(false);
@@ -363,6 +364,7 @@ function PrimaryView() {
   // ── Socket setup ────────────────────────────────────────────────────────────
   usePrimarySocket({
     socketRef, primaryTokenRef, stateRef, pcRef, sessionIdRef, scanHeadingRef, scanHeadingSeenRef, terminatingFlagRef,
+    terminatingCountRef, remoteVideoRef, setFlagSnapshots,
     localVideoRef, angleSamplesRef, angleConfirmStartRef, angleOkRef,
     lastAngleCheckRef, angleGaveUpRef, angleRecheckUntilRef, // v3.5.41 — phone-move re-check completion
     setState, setFlagStatuses, setAngleOk, setAngleVerified, showAlert, addAdvisorySnapshot, setLastPhoneMoved,
@@ -1235,7 +1237,7 @@ function PrimaryView() {
             )}
             {facingPhone && (
               <div className="looking-away-banner" role="alert">
-                📱 You are looking at the phone — <strong>please face the primary screen</strong>
+                📱 Don't look at the secondary device — <strong>watch the primary screen and take the exam</strong>
               </div>
             )}
             <section className="card card--exam-active">
@@ -1323,9 +1325,20 @@ function PrimaryView() {
               <div className="freeze-box freeze-box--terminated">
                 <div style={{ fontSize: 52, marginBottom: 12 }}>🚫</div>
                 <h2>Session Terminated</h2>
-                <p>Your exam session has been terminated due to repeated violations.</p>
+                {termFlag ? (
+                  <p>
+                    <strong>Reason: {FLAG_CONFIG[termFlag].icon} {FLAG_CONFIG[termFlag].label}</strong> — violation
+                    limit reached ({terminatingCountRef.current ?? flagStatuses[termFlag]?.count ?? FLAG_CONFIG[termFlag].threshold}
+                    /{flagStatuses[termFlag]?.threshold ?? FLAG_CONFIG[termFlag].threshold}).
+                  </p>
+                ) : (
+                  <p>Your exam session has been terminated due to repeated violations.</p>
+                )}
                 <p className="muted small">Please contact your examiner to reschedule.</p>
 
+                {termFlag && termSnaps.length === 0 && (
+                  <p className="muted small">No snapshot could be captured (camera feed was unavailable).</p>
+                )}
                 {termFlag && termSnaps.length > 0 && (
                   <div className="term-timeline">
                     <div className="term-timeline__title">
@@ -2203,7 +2216,7 @@ function SecondaryView() {
                   </div>
                 ) : secHint === 'facing_phone' && examActive ? (
                   <div className="alert alert--warn" role="alert">
-                    👀 Please face the laptop / primary device — don't look at this phone.
+                    👀 Don't look at the secondary device — watch the primary screen and take the exam.
                   </div>
                 ) : secHint === 'no_face' ? (
                   <div className="alert alert--danger" role="alert">

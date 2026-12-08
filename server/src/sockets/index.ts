@@ -373,17 +373,19 @@ export function registerSocketHandlers(io: SocketIOServer): void {
 
         const ack: ExamFlagAckPayload = {
           sessionId: payload.sessionId,
+          source:    payload.source,
           flagType:  payload.flagType,
           count:     flag.count,
           threshold: flag.threshold,
           remaining: Math.max(0, flag.threshold - flag.count),
         };
 
-        // Send count back to primary so the UI can show "Warning 3/5"
-        socket.emit(SocketEvents.EXAM_FLAG_ACK, ack);
+        // Send the count to BOTH devices, so the laptop also counts (and
+        // snapshots) flags the phone raised — "Warning 3/5".
+        io.to(`session:${payload.sessionId}`).emit(SocketEvents.EXAM_FLAG_ACK, ack);
 
         // Forward to proctor dashboard
-        io.to('proctors').emit(SocketEvents.EXAM_FLAG_ACK, { ...ack, source: payload.source });
+        io.to('proctors').emit(SocketEvents.EXAM_FLAG_ACK, ack);
 
         await SessionEvent.create({
           sessionId: payload.sessionId,

@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicReference
 @Composable
 fun ExamMonitorScreen(
     sessionId: String,
-    onTerminated: () -> Unit,
+    onTerminated: (reason: String?) -> Unit,
     viewModel: ExamMonitorViewModel = hiltViewModel(),
 ) {
     val cameraPermission = rememberPermissionState(Manifest.permission.CAMERA)
@@ -52,7 +52,7 @@ fun ExamMonitorScreen(
     LaunchedEffect(uiState) { viewModel.onAlertsMaybeChanged(uiState) }
 
     LaunchedEffect(uiState.terminated) {
-        if (uiState.terminated) onTerminated()
+        if (uiState.terminated) onTerminated(uiState.terminationReason)
     }
 
     DisposableEffect(Unit) {
@@ -152,7 +152,7 @@ fun ExamMonitorScreen(
                 .fillMaxWidth(),
         ) {
             if (uiState.showFacingPhoneBanner) {
-                AlertBanner("📱 Please face the primary screen — don't look at this phone", Color(0xFFD32F2F))
+                AlertBanner("📱 Don't look at the secondary device — watch the primary screen and take the exam", Color(0xFFF57C00))
             }
             if (uiState.lowBattery) {
                 AlertBanner("🔋 Battery ${uiState.batteryPct}% — plug in the charger", Color(0xFFFFA000))
@@ -163,7 +163,7 @@ fun ExamMonitorScreen(
                 AlertBanner("📶 No network — reconnecting…", Color(0xFFD32F2F))
             }
             if (uiState.showPhoneMovedBanner) {
-                AlertBanner("📳 Phone moved — rechecking camera angle…", Color(0xFFFFA000))
+                AlertBanner("📳 Phone moved — violation recorded. Keep the phone still.", Color(0xFFD32F2F))
             }
             if (uiState.roomPaused) {
                 AlertBanner("⚠ Camera feed paused — stay in front of the camera", Color(0xFFFFA000))

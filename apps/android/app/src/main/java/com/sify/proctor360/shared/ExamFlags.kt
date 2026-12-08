@@ -17,6 +17,7 @@ enum class ExamFlagType(val wire: String, val label: String, val defaultThreshol
     @SerialName("call_received") CALL_RECEIVED("call_received", "Call Received", 2),
     @SerialName("call_answered") CALL_ANSWERED("call_answered", "Call Answered", 2),
     @SerialName("screen_off_attempt") SCREEN_OFF_ATTEMPT("screen_off_attempt", "Phone Screen Off", 3),
+    @SerialName("phone_moved") PHONE_MOVED("phone_moved", "Phone Moved", 3),
     ;
 
     companion object {

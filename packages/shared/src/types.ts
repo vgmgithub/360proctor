@@ -92,6 +92,8 @@ export interface ExamFlagPayload {
 
 export interface ExamFlagAckPayload {
   sessionId:  string;
+  /** Which device raised it — lets the laptop snapshot the phone feed for phone flags. */
+  source?:    'primary' | 'secondary';
   flagType:   ExamFlagType;
   count:      number;   // current total count for this flag in this session
   threshold:  number;

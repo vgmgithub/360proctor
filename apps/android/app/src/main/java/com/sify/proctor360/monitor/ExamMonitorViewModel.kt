@@ -159,7 +159,11 @@ class ExamMonitorViewModel @Inject constructor(
         val socket = socketManager.current ?: return
         socket.on(SocketEvents.SESSION_CLOSED) { args ->
             val obj = args.firstOrNull() as? JSONObject
-            val reason = obj?.optString("reason", "terminated") ?: "terminated"
+            val flag = obj?.optString("flagType")?.let { ExamFlagType.fromWire(it) }
+            val count = obj?.optInt("flagCount", 0) ?: 0
+            val reason = if (flag != null)
+                "${flag.label} — violation limit reached ($count/${flag.defaultThreshold})"
+            else obj?.optString("reason", "terminated") ?: "terminated"
             Log.d(TAG, "session:closed reason=$reason")
             _state.value = _state.value.copy(terminated = true, terminationReason = reason)
         }
@@ -255,6 +259,8 @@ class ExamMonitorViewModel @Inject constructor(
             SocketEvents.SESSION_PHONE_MOVED,
             JSONObject().put("sessionId", sessionId).put("headingDelta", delta),
         )
+        // Moving the phone after Take Exam is a counted (red) violation.
+        tryEmitFlag(ExamFlagType.PHONE_MOVED)
         _state.value = _state.value.copy(showPhoneMovedBanner = true)
         movedBannerJob?.cancel()
         movedBannerJob = viewModelScope.launch {

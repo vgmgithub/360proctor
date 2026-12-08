@@ -18,7 +18,8 @@ import {
   FLAG_ALERT_MESSAGE, FLAG_CLEAR_RESET_TICKS,
   FRONTAL_RATIO_MARGIN, FACE_STREAK_REQ,
   ANGLE_SAMPLE_INTERVAL_MS, ANGLE_EYERATIO_GAP, ANGLE_SAMPLE_WINDOW, ANGLE_MIN_SAMPLES, ANGLE_CONFIRM_TIMEOUT_MS, ANGLE_SAME_TIMEOUT_MS,
-  FACING_PHONE_MS, NO_FACE_SUSTAIN_TICKS,
+  NO_FACE_SUSTAIN_TICKS,
+  DIRECT_EYE_RATIO, DIRECT_MAX_YAW, DIRECT_RATIO_MARGIN, DIRECT_GAZE_MS,
   MULTI_FACE_MIN_SCORE, PERSON_MERGE_IOU, PERSON_MERGE_CONTAIN,
   MULTI_FACE_MIN_SCORE_SEC, PERSON_MERGE_IOU_SEC, PERSON_MERGE_CONTAIN_SEC,
   MULTI_FACE_SUSTAIN_TICKS, MULTI_FACE_SUSTAIN_TICKS_SEC, NO_FACE_SUSTAIN_TICKS_SEC,
@@ -851,10 +852,17 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
                 const sPose = p.lastSPoseRef.current; // phone
                 const phoneEyeR  = sPose ? sPose.eyeRatio : 0;
                 const laptopEyeR = pPose ? pPose.eyeRatio : 0;
+                // v3.5.46: only a DIRECT look at the phone counts. A partial turn
+                // toward it stays 'ok' here and is judged by looking-away instead.
                 const facingNow =
-                  !!sPose && sPose.frontal &&            // phone sees a frontal face
-                  !(pPose && pPose.frontal) &&           // laptop does NOT (profile or no face)
-                  (phoneEyeR - laptopEyeR) > FRONTAL_RATIO_MARGIN; // phone clearly more frontal
+                  !!sPose &&
+                  sPose.eyeRatio >= DIRECT_EYE_RATIO &&            // phone sees the face square-on…
+                  Math.abs(sPose.yaw) <= DIRECT_MAX_YAW &&         // …nose centred, not turned
+                  // The laptop must still SEE the face, turned sideways. If the laptop
+                  // lost the face (looking down, up, or right away) that is NOT
+                  // looking at the phone — it is left to the looking-away check.
+                  !!pPose && !pPose.frontal &&
+                  (phoneEyeR - laptopEyeR) > DIRECT_RATIO_MARGIN;  // phone clearly more frontal
                 if (facingNow) {
                   if (p.secFacingSinceRef.current === 0) p.secFacingSinceRef.current = now;
                 } else {
@@ -865,7 +873,7 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
               }
               // Verdict from the sustained timer (persists between throttled samples).
               hint = (p.secFacingSinceRef.current !== 0 &&
-                      now - p.secFacingSinceRef.current >= FACING_PHONE_MS)
+                      now - p.secFacingSinceRef.current >= DIRECT_GAZE_MS)
                 ? 'facing_phone' : 'ok';
             }
 
