@@ -6,8 +6,8 @@ import { EXAM_FLAGS, EXAM_FLAG_TYPES, type ExamFlagType, type UnpairReason } fro
 // bundle (PWAs are notorious for a stale cached build silently sticking
 // around). Bump BOTH values on every change that ships; this is the single
 // source of truth other code should not duplicate.
-export const APP_VERSION   = 'v3.5.43';
-export const APP_BUILD_TAG = 'angle-freeze-mid-exam'; // short slug for the latest change, for a quick "is this the one?" check
+export const APP_VERSION   = 'v3.5.44';
+export const APP_BUILD_TAG = 'device-health-resume'; // short slug for the latest change, for a quick "is this the one?" check
 
 export const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? (import.meta.env.DEV ? window.location.origin : 'http://localhost:4000');
 export const API_BASE   = (import.meta.env.VITE_API_BASE as string) || `${SERVER_URL}/api`;
