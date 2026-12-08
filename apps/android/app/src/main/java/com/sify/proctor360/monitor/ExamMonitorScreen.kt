@@ -49,6 +49,8 @@ fun ExamMonitorScreen(
         viewModel.startMonitoring()
     }
 
+    LaunchedEffect(uiState) { viewModel.onAlertsMaybeChanged(uiState) }
+
     LaunchedEffect(uiState.terminated) {
         if (uiState.terminated) onTerminated()
     }
@@ -151,6 +153,14 @@ fun ExamMonitorScreen(
         ) {
             if (uiState.showFacingPhoneBanner) {
                 AlertBanner("📱 Please face the primary screen — don't look at this phone", Color(0xFFD32F2F))
+            }
+            if (uiState.lowBattery) {
+                AlertBanner("🔋 Battery ${uiState.batteryPct}% — plug in the charger", Color(0xFFFFA000))
+            }
+            if (uiState.network == "weak") {
+                AlertBanner("📶 Weak network — move closer to Wi-Fi", Color(0xFFFFA000))
+            } else if (uiState.network == "offline") {
+                AlertBanner("📶 No network — reconnecting…", Color(0xFFD32F2F))
             }
             if (uiState.showPhoneMovedBanner) {
                 AlertBanner("📳 Phone moved — rechecking camera angle…", Color(0xFFFFA000))

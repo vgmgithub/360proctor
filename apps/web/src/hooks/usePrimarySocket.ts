@@ -4,12 +4,12 @@ import {
   SocketEvents,
   type SessionJoinPayload, type SessionPairedPayload, type SessionUnpairedPayload,
   type ScanHeadingPayload, type RtcAnswerPayload, type RtcIcePayload, type RtcOfferPayload,
-  type RtcRestartRequestPayload, type PhoneMovedPayload,
+  type RtcRestartRequestPayload, type PhoneMovedPayload, type DeviceStatusPayload,
   type ExamFlagAckPayload, type ExamFlagType, type RoomPausedPayload, type SessionClosedPayload,
 } from '@360/shared';
 import { createSocket } from '../socket.js';
 import type { PrimaryState, FlagStatus, TimelineSnapshot } from '../lib/types.js';
-import { FLAG_CONFIG, ADVISORY_CONFIG, ANGLE_RECHECK_WINDOW_MS } from '../lib/constants.js';
+import { FLAG_CONFIG, ADVISORY_CONFIG, ANGLE_RECHECK_WINDOW_MS, LOW_BATTERY_PCT } from '../lib/constants.js';
 import { captureVideoFrame } from '../lib/media.js';
 
 export interface PrimarySocketParams {
@@ -59,11 +59,24 @@ export function usePrimarySocket(p: PrimarySocketParams): void {
       if (token) socket.emit(SocketEvents.SESSION_JOIN, { token } as SessionJoinPayload);
     });
 
+    // Phone rejoin: if the phone drops after the room scan and comes back (same
+    // token), resume where we were instead of making the candidate rescan.
+    let resumeState: PrimaryState | null = null;
     socket.on(SocketEvents.SESSION_PAIRED, (_p: SessionPairedPayload) => {
+      const cur = p.stateRef.current;
+      if ((cur === 'frozen' || cur === 'waiting') && resumeState) {
+        const target = resumeState;
+        resumeState = null;
+        p.setState(target);
+        p.showAlert('🔁 Mobile reconnected — exam resumed', 5000);
+        return;
+      }
       p.setState(prev => prev === 'waiting' ? 'paired' : prev);
     });
 
     socket.on(SocketEvents.SESSION_UNPAIRED, (_p: SessionUnpairedPayload) => {
+      const cur = p.stateRef.current;
+      if (cur === 'front_cam' || cur === 'ready' || cur === 'exam') resumeState = cur;
       p.setState('frozen');
     });
 
@@ -179,6 +192,25 @@ export function usePrimarySocket(p: PrimarySocketParams): void {
       }
       p.setLastPhoneMoved({ delta: payload.headingDelta, ts: Date.now() });
       console.log(`[primary] phone moved — headingDelta=${payload.headingDelta.toFixed(0)}°`);
+    });
+
+    // ── Phone health: warn only on a change for the worse (or its recovery) ──
+    let lastDeviceStatus: DeviceStatusPayload | null = null;
+    socket.on(SocketEvents.SESSION_DEVICE_STATUS, (payload: DeviceStatusPayload) => {
+      const prev = lastDeviceStatus;
+      lastDeviceStatus = payload;
+      const low     = payload.batteryPct <= LOW_BATTERY_PCT && !payload.charging;
+      const wasLow  = !!prev && prev.batteryPct <= LOW_BATTERY_PCT && !prev.charging;
+      if (low && (!wasLow || Math.floor(payload.batteryPct / 5) < Math.floor(prev!.batteryPct / 5))) {
+        p.showAlert(`🔋 Phone battery ${payload.batteryPct}% — plug in the phone charger`, 10000);
+      } else if (!low && wasLow) {
+        p.showAlert(payload.charging ? '🔌 Phone is charging' : `🔋 Phone battery ${payload.batteryPct}%`, 4000);
+      }
+      if (payload.network === 'weak' && prev?.network !== 'weak') {
+        p.showAlert('📶 Phone network is weak — the room video may freeze. Move the phone closer to Wi-Fi.', 10000);
+      } else if (payload.network === 'good' && prev && prev.network !== 'good') {
+        p.showAlert('✅ Phone network recovered', 4000);
+      }
     });
 
     // ── Session terminated by server ─────────────────────────────────────────

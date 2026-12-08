@@ -1,6 +1,17 @@
 package com.sify.proctor360.monitor
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.BatteryManager
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.core.content.ContextCompat
 import android.graphics.Bitmap
 import android.graphics.RectF
 import android.hardware.Sensor
@@ -12,6 +23,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sify.proctor360.lockdown.LockdownManager
 import com.sify.proctor360.pairing.SocketManager
+import com.sify.proctor360.shared.ExamFlagType
 import com.sify.proctor360.shared.SocketEvents
 import com.sify.proctor360.webrtc.WebRtcManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -48,7 +60,24 @@ data class ExamMonitorUiState(
     // Phone motion + gaze guidance
     val showPhoneMovedBanner: Boolean = false,
     val showFacingPhoneBanner: Boolean = false,
-)
+    // Device health
+    val batteryPct: Int = 100,
+    val charging: Boolean = true,
+    val network: String = "good",
+) {
+    val lowBattery: Boolean get() = batteryPct <= MonitorConstants.LOW_BATTERY_PCT && !charging
+    val weakNetwork: Boolean get() = network != "good"
+
+    /** Alerts that should buzz the phone when they first appear (not no_face). */
+    fun alertKeys(): Set<String> = buildSet {
+        if (showMultiFaceBanner) add("multi"); if (showPhoneBanner) add("phone")
+        if (showLaptopBanner) add("laptop"); if (lookingAway) add("away")
+        if (angleWarn) add("angle"); if (showCallBanner) add("call")
+        if (showPinExitBanner) add("pin"); if (showBgBanner) add("bg")
+        if (showPhoneMovedBanner) add("moved"); if (showFacingPhoneBanner) add("facing")
+        if (lowBattery) add("battery"); if (weakNetwork) add("network")
+    }
+}
 
 // ── Detection helpers ─────────────────────────────────────────────────────────
 
@@ -249,10 +278,12 @@ class ExamMonitorViewModel @Inject constructor(
         lockdownManager.startListening()
         lockdownManager.startPinning()
         startMotionDetection()
+        startDeviceHealth()
         loopJob = viewModelScope.launch { monitorLoop() }
     }
 
     fun stopMonitoring() {
+        stopDeviceHealth()
         stopMotionDetection()
         lockdownManager.stopListening()
         lockdownManager.stopPinning()
@@ -262,21 +293,14 @@ class ExamMonitorViewModel @Inject constructor(
     }
 
     private fun handleLockdownFlag(flag: String) {
-        val threshold = when (flag) {
-            "app_backgrounded"   -> MonitorConstants.THRESHOLD_APP_BG
-            "pin_exited"         -> MonitorConstants.THRESHOLD_PIN_EXIT
-            "call_received"      -> MonitorConstants.THRESHOLD_CALL
-            "call_answered"      -> MonitorConstants.THRESHOLD_CALL
-            "screen_off_attempt" -> MonitorConstants.THRESHOLD_SCREEN_OFF
-            else                 -> 1
+        val type = ExamFlagType.fromWire(flag) ?: run { Log.w(TAG, "unknown lockdown flag $flag"); return }
+        when (type) {
+            ExamFlagType.CALL_RECEIVED, ExamFlagType.CALL_ANSWERED -> _state.value = _state.value.copy(showCallBanner = true)
+            ExamFlagType.PIN_EXITED       -> _state.value = _state.value.copy(showPinExitBanner = true)
+            ExamFlagType.APP_BACKGROUNDED -> _state.value = _state.value.copy(showBgBanner = true)
+            else -> {}
         }
-        // Update banner state
-        when (flag) {
-            "call_received", "call_answered" -> _state.value = _state.value.copy(showCallBanner = true)
-            "pin_exited"                     -> _state.value = _state.value.copy(showPinExitBanner = true)
-            "app_backgrounded"               -> _state.value = _state.value.copy(showBgBanner = true)
-        }
-        tryEmitFlag(flag, threshold)
+        tryEmitFlag(type)
     }
 
     private suspend fun monitorLoop() {
@@ -316,12 +340,12 @@ class ExamMonitorViewModel @Inject constructor(
         if (!facePresent) noFaceStreak++ else { noFaceStreak = 0 }
         val noFaceCondition = noFaceStreak >= MonitorConstants.NO_FACE_SUSTAIN_TICKS
         _state.value = _state.value.copy(showNoFaceBanner = noFaceStreak > 0)
-        if (noFaceCondition) tryEmitFlag("no_face", MonitorConstants.THRESHOLD_NO_FACE)
+        if (noFaceCondition) tryEmitFlag(ExamFlagType.NO_FACE)
 
         // ── Multi-person: streak fed from onObjectsDetected() via ML Kit ────
         val multiPersonCondition = multiFaceStreak >= MonitorConstants.MULTI_FACE_SUSTAIN_TICKS_SEC
         _state.value = _state.value.copy(showMultiFaceBanner = multiFaceStreak > 0)
-        if (multiPersonCondition) tryEmitFlag("multi_face", MonitorConstants.THRESHOLD_MULTI_FACE)
+        if (multiPersonCondition) tryEmitFlag(ExamFlagType.MULTI_FACE)
 
         // Emit periodic face alert to primary
         emitFaceAlert(facePresent)
@@ -342,7 +366,7 @@ class ExamMonitorViewModel @Inject constructor(
         }
         if (phones.isNotEmpty()) phoneStreak++ else { phoneStreak = 0 }
         _state.value = _state.value.copy(showPhoneBanner = phoneStreak > 0)
-        if (phoneStreak >= 2) tryEmitFlag("mobile_detected", MonitorConstants.THRESHOLD_MOBILE)
+        if (phoneStreak >= 2) tryEmitFlag(ExamFlagType.MOBILE_DETECTED)
 
         val laptops = objects.filter {
             (it.first == "laptop" || it.first == "tv" || it.first == "monitor") &&
@@ -351,28 +375,30 @@ class ExamMonitorViewModel @Inject constructor(
         val laptopCount = laptops.size
         if (laptopCount > 1) laptopStreak++ else { laptopStreak = 0 }
         _state.value = _state.value.copy(showLaptopBanner = laptopStreak > 0)
-        if (laptopStreak >= 2) tryEmitFlag("laptop_detected", MonitorConstants.THRESHOLD_LAPTOP)
+        if (laptopStreak >= 2) tryEmitFlag(ExamFlagType.LAPTOP_DETECTED)
     }
 
     // ── Flag emission with debounce ───────────────────────────────────────────
 
-    private fun tryEmitFlag(flagType: String, threshold: Int) {
-        val db = debounce.getOrPut(flagType) { FlagDebounce() }
+    private fun tryEmitFlag(type: ExamFlagType) {
+        val db = debounce.getOrPut(type.wire) { FlagDebounce() }
         val now = System.currentTimeMillis()
         if (now - db.lastFiredMs < MonitorConstants.EXAM_FLAG_DEBOUNCE_MS) return
         db.lastFiredMs = now
         db.clearTicks = 0
-        emitFlag(flagType, threshold)
+        emitFlag(type)
     }
 
-    private fun emitFlag(flagType: String, threshold: Int) {
+    // While the socket is down, Socket.IO queues emits and sends them on reconnect,
+    // so flags raised offline still reach the server (with their original ts).
+    private fun emitFlag(type: ExamFlagType) {
         val socket = socketManager.current ?: return
-        Log.d(TAG, "emitting exam:flag $flagType")
+        Log.d(TAG, "emitting exam:flag ${type.wire}")
         val payload = JSONObject()
             .put("sessionId", sessionId)
-            .put("flagType", flagType)
+            .put("flagType", type.wire)
             .put("source", "secondary")
-            .put("threshold", threshold)
+            .put("threshold", type.defaultThreshold)
             .put("ts", System.currentTimeMillis())
         socket.emit(SocketEvents.EXAM_FLAG, payload)
     }
@@ -403,8 +429,97 @@ class ExamMonitorViewModel @Inject constructor(
         )
     }
 
+    // ── Device health: battery, network, vibration ────────────────────────────
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            if (level < 0 || scale <= 0) return
+            val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+            _state.value = _state.value.copy(batteryPct = level * 100 / scale, charging = charging)
+            maybeSendDeviceStatus()
+        }
+    }
+
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    @Volatile private var linkUp = true
+    private val netCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) { linkUp = true }
+        override fun onLost(network: Network) { linkUp = false; updateNetwork(null) }
+    }
+    private var weakSamples = 0
+    private var goodSamples = 0
+    private var healthJob: Job? = null
+
+    private fun startDeviceHealth() {
+        ContextCompat.registerReceiver(context, batteryReceiver,
+            IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        runCatching { connectivity?.registerDefaultNetworkCallback(netCallback) }
+        healthJob = viewModelScope.launch {
+            while (isActive) {
+                delay(MonitorConstants.NETWORK_SAMPLE_MS)
+                webRtcManager.sampleUplinkWeak { weak -> updateNetwork(weak) }
+            }
+        }
+    }
+
+    private fun stopDeviceHealth() {
+        healthJob?.cancel()
+        runCatching { context.unregisterReceiver(batteryReceiver) }
+        runCatching { connectivity?.unregisterNetworkCallback(netCallback) }
+    }
+
+    /** weak: true/false from WebRTC stats, null = no link / no video to judge. */
+    private fun updateNetwork(weak: Boolean?) {
+        val next = when {
+            !linkUp || socketManager.current?.connected() == false -> "offline"
+            weak == true -> { goodSamples = 0; if (++weakSamples >= MonitorConstants.NETWORK_WEAK_SAMPLES) "weak" else return }
+            weak == false -> { weakSamples = 0; if (++goodSamples >= 2) "good" else return }
+            _state.value.network == "offline" -> "good"  // link back, no video yet to judge
+            else -> return
+        }
+        if (next != _state.value.network) {
+            _state.value = _state.value.copy(network = next)
+            maybeSendDeviceStatus()
+        }
+    }
+
+    private var lastSentStatus: Triple<Int, Boolean, String>? = null
+    private fun maybeSendDeviceStatus() {
+        val s = _state.value
+        val key = Triple(s.batteryPct / 5, s.charging, s.network)
+        if (key == lastSentStatus) return
+        lastSentStatus = key
+        socketManager.current?.emit(
+            SocketEvents.SESSION_DEVICE_STATUS,
+            JSONObject().put("sessionId", sessionId).put("batteryPct", s.batteryPct)
+                .put("charging", s.charging).put("network", s.network),
+        )
+    }
+
+    private val vibrator: Vibrator? =
+        if (Build.VERSION.SDK_INT >= 31) context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        else @Suppress("DEPRECATION") context.getSystemService(Vibrator::class.java)
+    private var prevAlerts = emptySet<String>()
+    private var lastVibrateMs = 0L
+
+    /** Called by the screen on every state change: buzz when a new alert appears. */
+    fun onAlertsMaybeChanged(s: ExamMonitorUiState) {
+        val now = s.alertKeys()
+        val fresh = now - prevAlerts
+        prevAlerts = now
+        if (fresh.isEmpty()) return
+        val t = System.currentTimeMillis()
+        if (t - lastVibrateMs < MonitorConstants.VIBRATE_MIN_GAP_MS) return
+        lastVibrateMs = t
+        runCatching { vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 250, 120, 250), -1)) }
+    }
+
     override fun onCleared() {
         super.onCleared()
+        stopDeviceHealth()
         loopJob?.cancel()
         stopMotionDetection()
         runCatching { faceLandmarker.close() }

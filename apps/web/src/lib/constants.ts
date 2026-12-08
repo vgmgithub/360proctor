@@ -1,4 +1,4 @@
-import type { ExamFlagType, UnpairReason } from '@360/shared';
+import { EXAM_FLAGS, EXAM_FLAG_TYPES, type ExamFlagType, type UnpairReason } from '@360/shared';
 
 // ── Build/version marker ──────────────────────────────────────────────────────
 // Shown in both PrimaryView and SecondaryView headers so you can visually
@@ -81,19 +81,14 @@ export const SCAN_PERSON_PRESENCE_SCORE = 0.45;
 // ── Exam flag config — thresholds are configurable here ───────────────────────
 // `threshold` here is the DEFAULT limit; the examiner can override it per session
 // on the face-check page (persisted to localStorage as the next default).
-export const FLAG_CONFIG: Record<ExamFlagType, { threshold: number; label: string; icon: string }> = {
-  no_face:         { threshold: 5, label: 'No Face',           icon: '👤' },
-  multi_face:      { threshold: 5, label: 'Multiple People',   icon: '👥' },
-  mobile_detected: { threshold: 5, label: 'Mobile Detected',   icon: '📱' },
-  laptop_detected: { threshold: 5, label: 'Extra Device',      icon: '💻' },
-  tab_switch:      { threshold: 3, label: 'Tab Switch',        icon: '🔁' },
-  looking_away:    { threshold: 5, label: 'Looking Away',      icon: '👀' },
-};
+export const FLAG_CONFIG = Object.fromEntries(
+  EXAM_FLAGS.map(f => [f.type, { threshold: f.threshold, label: f.label, icon: f.icon }]),
+) as Record<ExamFlagType, { threshold: number; label: string; icon: string }>;
 
 // Candidate-facing alert text per violation, worded by which camera saw it. Shown
 // the instant detection fires (not waiting for the server ACK), so a phone / extra
 // person / empty room camera surfaces a clear on-screen instruction immediately.
-export const FLAG_ALERT_MESSAGE: Record<ExamFlagType, (src: 'primary' | 'secondary') => string> = {
+export const FLAG_ALERT_MESSAGE: Partial<Record<ExamFlagType, (src: 'primary' | 'secondary') => string>> = {
   no_face:         (s) => s === 'secondary' ? '🚫 No person on the room camera' : '🚫 Your face is not visible — please look at the camera',
   multi_face:      (s) => s === 'secondary' ? '👥 More than one person in the room' : '👥 Multiple people detected — only you are allowed',
   mobile_detected: (s) => s === 'secondary' ? '📱 Phone detected in the room' : '📱 Phone detected — please look at the camera',
@@ -102,8 +97,11 @@ export const FLAG_ALERT_MESSAGE: Record<ExamFlagType, (src: 'primary' | 'seconda
   looking_away:    () => '👀 Please face the screen',
 };
 
-// The flags that carry a termination limit, in display order.
-export const FLAG_TYPES: ExamFlagType[] = ['no_face', 'multi_face', 'mobile_detected', 'laptop_detected', 'tab_switch', 'looking_away'];
+// The flags the laptop raises itself (its limits are editable on the face-check
+// page), in display order. Phone-only flags carry the phone's own limits.
+export const FLAG_TYPES: ExamFlagType[] = EXAM_FLAGS
+  .filter(f => (f.raisedBy as readonly string[]).includes('primary'))
+  .map(f => f.type);
 export const FLAG_THRESHOLDS_LS_KEY = 'ef-thresholds-v1';
 
 // Debounce: same flag+source won't fire again within this window WHILE the
@@ -150,6 +148,8 @@ export const ANGLE_SAME_TIMEOUT_MS = 25000;
 // placement, so normal head movement read as "angle changed". It is only
 // re-measured for this long after the phone reports a physical move.
 export const ANGLE_RECHECK_WINDOW_MS = 20000;
+// Phone battery at or below this (and not charging) warns the candidate/examiner.
+export const LOW_BATTERY_PCT = 20;
 
 // ── Looking-away: left/right (yaw) + up/down (pitch) (v3.5.24, rebuilt v3.5.42) ──
 // Yaw magnitude on the primary camera that triggers a left/right "looking away".

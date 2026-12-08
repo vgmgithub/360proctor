@@ -22,6 +22,7 @@ import com.sify.proctor360.monitor.FaceCheckScreen
 import com.sify.proctor360.monitor.TerminatedScreen
 import com.sify.proctor360.pairing.PairingScreen
 import com.sify.proctor360.pairing.PairingViewModel
+import com.sify.proctor360.pairing.SessionStore
 import com.sify.proctor360.pairing.SocketManager
 import com.sify.proctor360.scan.ScanScreen
 import com.sify.proctor360.service.ExamForegroundService
@@ -60,12 +61,17 @@ fun ProctorNavGraph() {
         // ── 1. Pairing ────────────────────────────────────────────────────────
         composable(Route.PAIRING) {
             PairingScreen(
-                onPaired = { sessionId, token ->
+                onPaired = { sessionId, token, stage ->
                     sessionToken = token
                     context.startForegroundService(
                         Intent(context, ExamForegroundService::class.java)
                     )
-                    navController.navigate(Route.scan(sessionId)) {
+                    val dest = when (stage) {
+                        SessionStore.STAGE_EXAM -> Route.exam(sessionId)
+                        SessionStore.STAGE_FACE_CHECK -> Route.faceCheck(sessionId)
+                        else -> Route.scan(sessionId)
+                    }
+                    navController.navigate(dest) {
                         popUpTo(Route.PAIRING) { inclusive = true }
                     }
                 }
@@ -95,6 +101,7 @@ fun ProctorNavGraph() {
         // ── 3a. Face check ────────────────────────────────────────────────────
         composable(Route.FACE_CHECK) { back ->
             val sid = back.arguments?.getString("sessionId") ?: ""
+            LaunchedEffect(Unit) { connVm.saveStage(SessionStore.STAGE_FACE_CHECK) }
             FaceCheckScreen(
                 sessionId = sid,
                 onProceed = {
@@ -121,6 +128,7 @@ fun ProctorNavGraph() {
         // ── 3b. Exam monitoring ───────────────────────────────────────────────
         composable(Route.EXAM) { back ->
             val sid = back.arguments?.getString("sessionId") ?: ""
+            LaunchedEffect(Unit) { connVm.saveStage(SessionStore.STAGE_EXAM) }
             ExamMonitorScreen(
                 sessionId = sid,
                 onTerminated = {
@@ -134,6 +142,7 @@ fun ProctorNavGraph() {
         // ── Terminated ────────────────────────────────────────────────────────
         composable(Route.TERMINATED) { back ->
             val reason = back.arguments?.getString("reason")?.takeIf { it.isNotBlank() }
+            LaunchedEffect(Unit) { connVm.clearSession() }
             TerminatedScreen(reason = reason) {
                 // Stop foreground service and go back to pairing
                 context.stopService(Intent(context, ExamForegroundService::class.java))
@@ -198,7 +207,7 @@ private fun DisconnectOverlay(sessionId: String) {
                         style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                     )
                     Text(
-                        "If reconnection fails, ask the examiner to re-pair using this session ID.",
+                        "If the app closes, reopen it and tap “Resume session” — no rescan needed.",
                         color = Color.White.copy(alpha = 0.55f),
                         style = MaterialTheme.typography.bodySmall,
                     )

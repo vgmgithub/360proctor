@@ -31,6 +31,22 @@ class WireContractTest {
     }
 
     @Test
+    fun everyFlagRoundTripsByWireName() {
+        for (type in ExamFlagType.entries) {
+            assertEquals(type, ExamFlagType.fromWire(type.wire))
+            val out = json.encodeToString(ExamFlagPayload("s1", type, "secondary", type.defaultThreshold, 1L))
+            assertTrue(out, out.contains("\"flagType\":\"${type.wire}\""))
+        }
+    }
+
+    @Test
+    fun lockdownFlagsAreKnownToTheSharedList() {
+        for (wire in listOf("app_backgrounded", "pin_exited", "call_received", "call_answered", "screen_off_attempt")) {
+            assertTrue(wire, ExamFlagType.fromWire(wire) != null)
+        }
+    }
+
+    @Test
     fun faceAlertParsesWithMissingOptionals() {
         val p = json.decodeFromString<FaceAlertPayload>("""{"sessionId":"s1","faceCount":1,"extra":true}""")
         assertEquals(null, p.hint)

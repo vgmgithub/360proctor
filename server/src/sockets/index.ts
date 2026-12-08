@@ -34,6 +34,7 @@ import {
   type ScanHeadingPayload,
   type RoomPausedPayload,
   type PhoneMovedPayload,
+  type DeviceStatusPayload,
 } from '@360/shared';
 import { verifyToken } from '../lib/token.js';
 import { verifyIntegrity } from '../lib/integrity.js';
@@ -296,6 +297,19 @@ export function registerSocketHandlers(io: SocketIOServer): void {
     socket.on(SocketEvents.SESSION_PHONE_MOVED, (p: PhoneMovedPayload) => {
       io.to(`session:${p.sessionId}`).emit(SocketEvents.SESSION_PHONE_MOVED, p);
       io.to('proctors').emit(SocketEvents.SESSION_PHONE_MOVED, p);
+    });
+
+    // ── Phone health: battery + network (advisory; logged for the timeline) ──
+    // The phone only sends this when something changes, so logging each one
+    // keeps the event table small.
+    socket.on(SocketEvents.SESSION_DEVICE_STATUS, (p: DeviceStatusPayload) => {
+      socket.to(`session:${p.sessionId}`).emit(SocketEvents.SESSION_DEVICE_STATUS, p);
+      io.to('proctors').emit(SocketEvents.SESSION_DEVICE_STATUS, p);
+      SessionEvent.create({
+        sessionId: p.sessionId,
+        eventType: 'device_status',
+        payload:   { batteryPct: p.batteryPct, charging: p.charging, network: p.network },
+      }).catch(() => {});
     });
 
     // ── Room scan blob ──────────────────────────────────────────────────────

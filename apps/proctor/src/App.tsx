@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { createProctorSocket } from './socket.js';
 import {
   SocketEvents,
+  EXAM_FLAGS,
   type SessionPairedPayload,
   type SessionUnpairedPayload,
   type AiFlagPayload,
@@ -93,12 +94,17 @@ function fmtPayload(payload: unknown): string {
     const parts: string[] = [];
     if (p.role)      parts.push(String(p.role));
     if (p.source)    parts.push(`src: ${p.source}`);
-    if (p.flagType)  parts.push(String(p.flagType));
+    if (p.flagType) {
+      const def = EXAM_FLAGS.find(f => f.type === p.flagType);
+      parts.push(def ? `${def.icon} ${def.label}` : String(p.flagType));
+    }
     if (p.count !== undefined && p.threshold !== undefined)
       parts.push(`${p.count}/${p.threshold}`);
     if (p.label)     parts.push(String(p.label));
     if (p.confidence)parts.push(`${Math.round(Number(p.confidence) * 100)}%`);
     if (p.reason)    parts.push(String(p.reason));
+    if (typeof p.batteryPct === 'number') parts.push(`🔋 ${p.batteryPct}%${p.charging ? ' charging' : ''}`);
+    if (p.network)   parts.push(`📶 ${p.network}`);
     if (p.sizeBytes) parts.push(fmtSize(Number(p.sizeBytes)));
     return parts.join(' · ') || JSON.stringify(payload);
   }
@@ -117,6 +123,8 @@ const EVENT_ICON: Record<string, string> = {
   secondary_disconnected:'⚠️',
   looking_away_start:    '👀',
   looking_away_end:      '✅',
+  device_status:         '🔋',
+  session_resumed:       '🔁',
 };
 
 // ── Session card ──────────────────────────────────────────────────────────────

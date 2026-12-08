@@ -240,7 +240,8 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
           p.lastFlagRef.current[key] = now;
           // Immediate candidate-facing alert — don't wait for the server ACK so the
           // exam banner + event log react the instant the violation is detected.
-          p.showAlert(FLAG_ALERT_MESSAGE[flagType](source));
+          const alertMsg = FLAG_ALERT_MESSAGE[flagType]?.(source);
+          if (alertMsg) p.showAlert(alertMsg);
           if (video) {
             const frame = captureVideoFrameWithBoxes(video, preds ?? [], p.debugRef.current);
             if (frame) {

@@ -53,6 +53,10 @@ export const SocketEvents = {
   // Advisory only: triggers an immediate vision re-check, never counted itself. (v3.5.34)
   SESSION_PHONE_MOVED: 'session:phoneMoved',
 
+  // Phone health (secondary → primary + proctors): battery and network quality,
+  // sent when they change. Advisory only — never counted.
+  SESSION_DEVICE_STATUS: 'session:deviceStatus',
+
   // Health
   PING: 'health:ping',
   PONG: 'health:pong',

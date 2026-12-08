@@ -1,6 +1,6 @@
 import { DataTypes, Model, type Optional } from 'sequelize';
 import { sequelize } from '../sequelize.js';
-import type { ExamFlagType } from '@360/shared';
+import { EXAM_FLAG_TYPES, type ExamFlagType } from '@360/shared';
 
 interface SessionFlagAttributes {
   id:        number;
@@ -27,7 +27,7 @@ SessionFlag.init(
     id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
     sessionId: { type: DataTypes.UUID, allowNull: false },
     flagType: {
-      type: DataTypes.ENUM('no_face', 'multi_face', 'mobile_detected', 'laptop_detected', 'tab_switch', 'looking_away'),
+      type: DataTypes.ENUM(...EXAM_FLAG_TYPES),
       allowNull: false,
     },
     // Current violation count for this flag type in this session

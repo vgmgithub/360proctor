@@ -10,13 +10,41 @@ import androidx.hilt.navigation.compose.hiltViewModel
 
 @Composable
 fun PairingScreen(
-    onPaired: (sessionId: String, token: String) -> Unit,
+    onPaired: (sessionId: String, token: String, stage: String) -> Unit,
     viewModel: PairingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
     var pairParams by remember { mutableStateOf<PairParams?>(null) }
+    var saved by remember { mutableStateOf(viewModel.savedSession()) }
 
     when {
+        pairParams == null && saved != null -> {
+            val s = saved!!
+            Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("Unfinished exam session", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "This phone was in session ${s.sessionId.take(8)}… at the ${stageLabel(s.stage)} step. " +
+                        "Resume to continue without rescanning the room.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(24.dp))
+                Button(onClick = {
+                    pairParams = PairParams(s.sessionId, s.token)
+                    viewModel.resume(s)
+                }) { Text("🔁 Resume session") }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = {
+                    viewModel.discardSaved()
+                    saved = null
+                }) { Text("Scan a new QR code") }
+            }
+        }
+
         pairParams == null -> {
             // Show QR scanner until a valid code is scanned
             QrScanScreen { params ->
@@ -30,11 +58,11 @@ fun PairingScreen(
         }
 
         state is PairingState.Paired -> {
-            val sid = (state as PairingState.Paired).sessionId
-            LaunchedEffect(sid) {
-                onPaired(sid, pairParams!!.token)
+            val p = state as PairingState.Paired
+            LaunchedEffect(p.sessionId) {
+                onPaired(p.sessionId, p.token, p.stage)
             }
-            StatusCard("Paired! Starting scan…")
+            StatusCard(if (p.stage == "scan") "Paired! Starting scan…" else "Reconnected! Resuming…")
         }
 
         state is PairingState.Error -> {
@@ -51,6 +79,7 @@ fun PairingScreen(
                 Button(onClick = {
                     viewModel.reset()
                     pairParams = null
+                    saved = null
                 }) { Text("Scan a new QR code") }
             }
         }
@@ -66,12 +95,19 @@ fun PairingScreen(
                 Button(onClick = {
                     viewModel.reset()
                     pairParams = null
+                    saved = null
                 }) { Text("⟲ Scan a new QR code") }
             }
         }
 
         else -> StatusCard("Waiting…")
     }
+}
+
+private fun stageLabel(stage: String) = when (stage) {
+    SessionStore.STAGE_EXAM -> "exam"
+    SessionStore.STAGE_FACE_CHECK -> "face check"
+    else -> "room scan"
 }
 
 @Composable

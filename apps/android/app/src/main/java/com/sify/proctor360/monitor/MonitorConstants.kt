@@ -61,15 +61,13 @@ object MonitorConstants {
     /** Suppress secondary violations after this many ticks with no new frame */
     const val ROOM_STALE_TICKS = 4
 
-    // ── Default termination thresholds (server-enforced, examiner-overridable) ──
-    const val THRESHOLD_NO_FACE = 5
-    const val THRESHOLD_MULTI_FACE = 5
-    const val THRESHOLD_MOBILE = 5
-    const val THRESHOLD_LAPTOP = 5
+    // ── Device health ────────────────────────────────────────────────────────
+    const val LOW_BATTERY_PCT = 20
+    const val NETWORK_SAMPLE_MS = 3_000L
+    /** Consecutive weak WebRTC samples before warning (≈9 s) */
+    const val NETWORK_WEAK_SAMPLES = 3
+    const val VIBRATE_MIN_GAP_MS = 3_000L
 
-    // ── Phase 4 — Lockdown thresholds ────────────────────────────────────────
-    const val THRESHOLD_APP_BG     = 3
-    const val THRESHOLD_PIN_EXIT   = 3
-    const val THRESHOLD_CALL       = 2
-    const val THRESHOLD_SCREEN_OFF = 3
+    // Termination thresholds live with the flag types in packages/shared/flags.json
+    // (ExamFlagType.defaultThreshold).
 }

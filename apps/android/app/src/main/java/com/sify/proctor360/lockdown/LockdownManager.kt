@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.os.PowerManager
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
@@ -55,13 +56,19 @@ class LockdownManager @Inject constructor(
     // ── Lifecycle (ProcessLifecycleOwner detects app → background) ────────────
 
     override fun onStop(owner: LifecycleOwner) {
-        if (examActive) emit("app_backgrounded")
+        if (!examActive) return
+        // Turning the screen off also stops the app; that's already counted as
+        // screen_off_attempt, so don't count it a second time as app_backgrounded.
+        val power = context.getSystemService(PowerManager::class.java)
+        if (power != null && !power.isInteractive) return
+        emit("app_backgrounded")
     }
 
     // ── Public API ────────────────────────────────────────────────────────────
 
     fun startListening() {
         examActive = true
+        wasPinned = false
         registerScreenOff()
         startCallDetection()
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
@@ -74,11 +81,22 @@ class LockdownManager @Inject constructor(
         ProcessLifecycleOwner.get().lifecycle.removeObserver(this)
     }
 
+    // True once pinning has actually been seen active. On phones that are not
+    // managed devices the candidate can decline the pin prompt (or pinning is
+    // disabled), so "not pinned" alone is not a violation — only leaving it is.
+    private var wasPinned = false
+
+    private val isPinned: Boolean
+        get() = context.getSystemService(ActivityManager::class.java)
+            ?.lockTaskModeState?.let { it != ActivityManager.LOCK_TASK_MODE_NONE } ?: false
+
     /** Call from the monitoring loop (once per tick) to detect pin-exit. */
     fun checkPinExited() {
         if (!examActive) return
-        val am = context.getSystemService(ActivityManager::class.java) ?: return
-        if (am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {
+        if (isPinned) {
+            wasPinned = true
+        } else if (wasPinned) {
+            wasPinned = false
             emit("pin_exited")
         }
     }

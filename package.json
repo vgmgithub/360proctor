@@ -14,8 +14,10 @@
     "dev:web": "npm run dev -w @360/web",
     "dev:proctor": "npm run dev -w @360/proctor",
     "db:create": "npm run db:create -w server",
-    "build": "npm run build -w @360/web && npm run build -w @360/proctor",
-    "type-check": "npm run type-check --workspaces --if-present"
+    "build": "npm run check:shared && npm run build -w @360/web && npm run build -w @360/proctor",
+    "gen:shared": "node scripts/gen-kotlin-events.mjs && node scripts/gen-flags.mjs",
+    "check:shared": "node scripts/gen-kotlin-events.mjs --check && node scripts/gen-flags.mjs --check",
+    "type-check": "npm run check:shared && npm run type-check --workspaces --if-present"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

@@ -65,12 +65,23 @@ class WebRtcManager @Inject constructor(
 
     // ── Init ──────────────────────────────────────────────────────────────────
 
+    /**
+     * Safe to call again on every re-pair (socket reconnects re-send
+     * session:paired): listeners and the factory are created only once.
+     */
     fun init(socket: Socket, sid: String) {
         sessionId = sid
-        sigSocket = socket
-        registerSocketListeners(socket)
-        main.post { initOnMain() }
+        if (sigSocket !== socket) {
+            sigSocket = socket
+            registerSocketListeners(socket)
+        }
+        main.post { if (factory == null) initOnMain() }
     }
+
+    private var remoteFingerprint: String? = null
+
+    private fun fingerprintOf(sdp: String): String? =
+        sdp.lineSequence().firstOrNull { it.startsWith("a=fingerprint:") }
 
     private fun initOnMain() {
         PeerConnectionFactory.initialize(
@@ -177,6 +188,33 @@ class WebRtcManager @Inject constructor(
         pushCapturer?.pushNV21(nv21, width, height, rotationDegrees)
     }
 
+    /**
+     * Samples the outgoing video. Calls back with true when the upload is
+     * bandwidth-limited or the uplink estimate is very low, false when healthy,
+     * null when there is no video connection to judge yet.
+     */
+    fun sampleUplinkWeak(onResult: (Boolean?) -> Unit) {
+        val peer = pc ?: return onResult(null)
+        peer.getStats { report ->
+            var sawVideo = false
+            var weak = false
+            for (s in report.statsMap.values) {
+                val m = s.members
+                when (s.type) {
+                    "outbound-rtp" -> if (m["kind"] == "video") {
+                        sawVideo = true
+                        if (m["qualityLimitationReason"] == "bandwidth") weak = true
+                    }
+                    "candidate-pair" -> if (m["nominated"] == true && m["state"] == "succeeded") {
+                        val bps = (m["availableOutgoingBitrate"] as? Number)?.toDouble()
+                        if (bps != null && bps < MIN_UPLINK_BPS) weak = true
+                    }
+                }
+            }
+            onResult(if (sawVideo) weak else null)
+        }
+    }
+
     // ── Socket listeners ──────────────────────────────────────────────────────
 
     private fun registerSocketListeners(socket: Socket) {
@@ -206,10 +244,20 @@ class WebRtcManager @Inject constructor(
     }
 
     private fun handleOffer(socket: Socket, payload: JSONObject) {
-        val peerConn = pc ?: return
         val sdpObj = payload.optJSONObject("sdp") ?: return
         val sdpType = sdpObj.optString("type", "offer")
         val sdpString = sdpObj.optString("sdp")
+        // A different DTLS fingerprint means the laptop built a brand-new peer
+        // connection (after a phone rejoin or page reload): start ours afresh.
+        val fp = fingerprintOf(sdpString)
+        if (remoteFingerprint != null && fp != remoteFingerprint) {
+            Log.d(TAG, "new remote peer — recreating PeerConnection")
+            pc?.close()
+            pc = null
+            createPeerConnection()
+        }
+        remoteFingerprint = fp
+        val peerConn = pc ?: return
         val offer = SessionDescription(SessionDescription.Type.fromCanonicalForm(sdpType), sdpString)
 
         peerConn.setRemoteDescription(object : SdpObserver {
@@ -306,7 +354,13 @@ class WebRtcManager @Inject constructor(
             videoCapturer = null
             pendingOfferPayload = null
             sigSocket = null
+            remoteFingerprint = null
             Log.d(TAG, "closed")
         }
+    }
+
+    companion object {
+        /** Below this estimated upload rate the room video visibly freezes. */
+        private const val MIN_UPLINK_BPS = 250_000.0
     }
 }

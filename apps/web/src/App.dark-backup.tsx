@@ -151,7 +151,7 @@ function scanIssueAdvice(label: string): string {
 // ── Exam flag config — thresholds are configurable here ───────────────────────
 // `threshold` here is the DEFAULT limit; the examiner can override it per session
 // on the face-check page (persisted to localStorage as the next default).
-const FLAG_CONFIG: Record<ExamFlagType, { threshold: number; label: string; icon: string }> = {
+const FLAG_CONFIG: Record<string, { threshold: number; label: string; icon: string }> = {
   no_face:         { threshold: 5, label: 'No Face',           icon: '👤' },
   multi_face:      { threshold: 5, label: 'Multiple People',   icon: '👥' },
   mobile_detected: { threshold: 5, label: 'Mobile Detected',   icon: '📱' },

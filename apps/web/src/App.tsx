@@ -1296,7 +1296,8 @@ function PrimaryView() {
           <div className="freeze-overlay">
             <div className="freeze-box">
               <h2>📵 Exam Frozen</h2>
-              <p>Mobile device disconnected. Select a reason and re-pair.</p>
+              <p>Mobile device disconnected. If the candidate reopens the app and taps
+                “Resume session”, the exam continues automatically. Otherwise select a reason and re-pair.</p>
               <div className="form-group">
                 <label>Reason</label>
                 <select className="select" value={repairReason} onChange={e => setRepairReason(e.target.value as UnpairReason)}>

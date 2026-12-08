@@ -2,14 +2,9 @@ export type DeviceRole    = 'primary' | 'secondary' | 'proctor';
 export type SessionStatus = 'waiting' | 'active' | 'ended';
 export type UnpairReason  = 'network_drop' | 'battery' | 'phone_restart' | 'camera_issue' | 'other';
 
-// Flags tracked during the live exam (after Take Exam is clicked)
-export type ExamFlagType =
-  | 'no_face'          // 0 faces detected on either camera
-  | 'multi_face'       // 2+ faces detected on either camera
-  | 'mobile_detected'  // phone seen on either camera
-  | 'laptop_detected'  // 2+ laptops/screens seen on either camera
-  | 'tab_switch'       // primary lost window/tab focus during the exam
-  | 'looking_away';    // candidate's head turned away (left/right/up/down) on the primary
+// Flags tracked during the live exam — defined in packages/shared/flags.json.
+import type { ExamFlagType } from './flags.js';
+export type { ExamFlagType };
 
 // Which way the candidate's head is turned when looking away from the screen.
 export type LookAwayDirection = 'left' | 'right' | 'up' | 'down';
@@ -177,4 +172,15 @@ export interface RoomPausedPayload {
 export interface PhoneMovedPayload {
   sessionId: string;
   headingDelta: number; // degrees deviated from the baseline heading
+}
+
+// ── Phone health (secondary → primary + proctors) ──────────────────────────────
+// 'weak' = the phone's video upload is bandwidth-limited or its network is not
+// validated; 'offline' is only ever seen after a reconnect, describing the gap.
+export type NetworkQuality = 'good' | 'weak' | 'offline';
+export interface DeviceStatusPayload {
+  sessionId: string;
+  batteryPct: number;  // 0–100
+  charging: boolean;
+  network: NetworkQuality;
 }

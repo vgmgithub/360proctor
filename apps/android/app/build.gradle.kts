@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -15,8 +17,8 @@ android {
         applicationId = "com.sify.proctor360"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.0.2-beta"
+        versionCode = 9
+        versionName = "1.0.3-beta"
 
         // Server endpoints mirror apps/web/.env.production. Override per build type below.
         buildConfigField("String", "SERVER_URL", "\"https://saasdemo.sifyitest.com\"")
@@ -50,6 +52,28 @@ android {
         buildConfig = true
     }
 }
+
+// The MediaPipe face model is too large for git (see src/main/assets/.gitignore).
+// Without it, face check silently detects nothing and Take Exam crashes, so fetch
+// it once before any build instead of relying on a manual download.
+val faceModelUrl = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
+val faceModelFile = layout.projectDirectory.file("src/main/assets/models/face_landmarker.task").asFile
+val downloadFaceModel by tasks.registering {
+    description = "Downloads the MediaPipe face landmarker model into assets/models/ if missing."
+    outputs.file(faceModelFile)
+    onlyIf { !faceModelFile.exists() || faceModelFile.length() == 0L }
+    doLast {
+        faceModelFile.parentFile.mkdirs()
+        val part = File(faceModelFile.parentFile, faceModelFile.name + ".part")
+        URI(faceModelUrl).toURL().openStream().use { input ->
+            part.outputStream().use { input.copyTo(it) }
+        }
+        faceModelFile.delete()
+        if (!part.renameTo(faceModelFile)) throw GradleException("Could not write $faceModelFile")
+        logger.lifecycle("Downloaded face model (${faceModelFile.length()} bytes)")
+    }
+}
+tasks.named("preBuild") { dependsOn(downloadFaceModel) }
 
 dependencies {
     implementation(libs.androidx.core.ktx)

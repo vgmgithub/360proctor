@@ -22,15 +22,7 @@ enum class UnpairReason {
     @SerialName("other") OTHER,
 }
 
-@Serializable
-enum class ExamFlagType {
-    @SerialName("no_face") NO_FACE,
-    @SerialName("multi_face") MULTI_FACE,
-    @SerialName("mobile_detected") MOBILE_DETECTED,
-    @SerialName("laptop_detected") LAPTOP_DETECTED,
-    @SerialName("tab_switch") TAB_SWITCH,
-    @SerialName("looking_away") LOOKING_AWAY,
-}
+// ExamFlagType is generated from packages/shared/flags.json — see ExamFlags.kt.
 
 // ── Health ──────────────────────────────────────────────────────────────────
 @Serializable data class HealthPingPayload(val ts: Long, val from: String)
@@ -82,6 +74,8 @@ data class FaceAlertPayload(
 @Serializable data class LookingAwayPayload(val sessionId: String, val active: Boolean, val direction: String? = null)
 @Serializable data class RoomPausedPayload(val sessionId: String, val active: Boolean)
 @Serializable data class PhoneMovedPayload(val sessionId: String, val headingDelta: Double)
+/** network: "good" | "weak" | "offline" */
+@Serializable data class DeviceStatusPayload(val sessionId: String, val batteryPct: Int, val charging: Boolean, val network: String)
 
 // ── Exam flags ──────────────────────────────────────────────────────────────
 @Serializable

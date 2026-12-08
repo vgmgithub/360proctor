@@ -3,33 +3,34 @@
 package com.sify.proctor360.shared
 
 object SocketEvents {
-    const val CONNECT              = "connect"
-    const val DISCONNECT           = "disconnect"
-    const val SESSION_JOIN         = "session:join"
-    const val SESSION_PAIRED       = "session:paired"
-    const val SESSION_UNPAIRED     = "session:unpaired"
-    const val SESSION_REPAIR       = "session:repair"
-    const val SESSION_REPAIR_ACK   = "session:repairAck"
-    const val SESSION_CLOSED       = "session:closed"
-    const val RTC_OFFER            = "rtc:offer"
-    const val RTC_ANSWER           = "rtc:answer"
-    const val RTC_ICE              = "rtc:ice"
-    const val RTC_RESTART_REQUEST  = "rtc:restartRequest"
-    const val AI_FLAG              = "ai:flag"
-    const val EXAM_FLAG            = "exam:flag"
-    const val EXAM_FLAG_ACK        = "exam:flagAck"
-    const val ROOM_SCAN_DONE       = "scan:done"
-    const val RECORDING_CHUNK      = "rec:chunk"
-    const val SESSION_SCAN_REQUEST = "session:scanRequest"
-    const val SESSION_SCAN_OK      = "session:scanOk"
-    const val SESSION_SCAN_ISSUES  = "session:scanIssues"
-    const val SESSION_FACE_ALERT   = "session:faceAlert"
-    const val SESSION_SCAN_HEADING = "session:scanHeading"
-    const val SESSION_LOOKING_AWAY = "session:lookingAway"
-    const val SESSION_ROOM_PAUSED  = "session:roomPaused"
-    const val SESSION_PHONE_MOVED  = "session:phoneMoved"
-    const val PING                 = "health:ping"
-    const val PONG                 = "health:pong"
+    const val CONNECT               = "connect"
+    const val DISCONNECT            = "disconnect"
+    const val SESSION_JOIN          = "session:join"
+    const val SESSION_PAIRED        = "session:paired"
+    const val SESSION_UNPAIRED      = "session:unpaired"
+    const val SESSION_REPAIR        = "session:repair"
+    const val SESSION_REPAIR_ACK    = "session:repairAck"
+    const val SESSION_CLOSED        = "session:closed"
+    const val RTC_OFFER             = "rtc:offer"
+    const val RTC_ANSWER            = "rtc:answer"
+    const val RTC_ICE               = "rtc:ice"
+    const val RTC_RESTART_REQUEST   = "rtc:restartRequest"
+    const val AI_FLAG               = "ai:flag"
+    const val EXAM_FLAG             = "exam:flag"
+    const val EXAM_FLAG_ACK         = "exam:flagAck"
+    const val ROOM_SCAN_DONE        = "scan:done"
+    const val RECORDING_CHUNK       = "rec:chunk"
+    const val SESSION_SCAN_REQUEST  = "session:scanRequest"
+    const val SESSION_SCAN_OK       = "session:scanOk"
+    const val SESSION_SCAN_ISSUES   = "session:scanIssues"
+    const val SESSION_FACE_ALERT    = "session:faceAlert"
+    const val SESSION_SCAN_HEADING  = "session:scanHeading"
+    const val SESSION_LOOKING_AWAY  = "session:lookingAway"
+    const val SESSION_ROOM_PAUSED   = "session:roomPaused"
+    const val SESSION_PHONE_MOVED   = "session:phoneMoved"
+    const val SESSION_DEVICE_STATUS = "session:deviceStatus"
+    const val PING                  = "health:ping"
+    const val PONG                  = "health:pong"
 
     val ALL: List<String> = listOf(
         CONNECT,
@@ -57,6 +58,7 @@ object SocketEvents {
         SESSION_LOOKING_AWAY,
         SESSION_ROOM_PAUSED,
         SESSION_PHONE_MOVED,
+        SESSION_DEVICE_STATUS,
         PING,
         PONG,
     )

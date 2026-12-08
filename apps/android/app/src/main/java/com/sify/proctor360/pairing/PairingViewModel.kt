@@ -19,7 +19,7 @@ import javax.inject.Inject
 sealed class PairingState {
     object Idle : PairingState()
     object Connecting : PairingState()
-    data class Paired(val sessionId: String) : PairingState()
+    data class Paired(val sessionId: String, val token: String, val stage: String) : PairingState()
     data class Error(val message: String) : PairingState()
     object Terminated : PairingState()
 }
@@ -29,6 +29,7 @@ class PairingViewModel @Inject constructor(
     private val socketManager: SocketManager,
     private val integrityManager: IntegrityManager,
     private val webRtcManager: WebRtcManager,
+    private val sessionStore: SessionStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<PairingState>(PairingState.Idle)
@@ -36,7 +37,14 @@ class PairingViewModel @Inject constructor(
 
     private var socket: Socket? = null
 
-    fun pair(sessionId: String, token: String) {
+    /** A session this phone was in before the app closed, if any. */
+    fun savedSession(): SessionStore.Saved? = sessionStore.load()
+
+    fun discardSaved() = sessionStore.clear()
+
+    fun resume(saved: SessionStore.Saved) = pair(saved.sessionId, saved.token, saved.stage)
+
+    fun pair(sessionId: String, token: String, resumeStage: String? = null) {
         if (_state.value is PairingState.Connecting || _state.value is PairingState.Paired) return
         _state.value = PairingState.Connecting
 
@@ -61,11 +69,16 @@ class PairingViewModel @Inject constructor(
                 Log.d(TAG, "session:paired sid=$sid")
                 socketManager.currentSessionId = sid
                 webRtcManager.init(s, sid)
-                _state.value = PairingState.Paired(sid)
+                // Socket reconnects re-pair too; only the first pairing sets the stage.
+                if (_state.value !is PairingState.Paired) {
+                    if (resumeStage == null) sessionStore.savePairing(sid, token)
+                    _state.value = PairingState.Paired(sid, token, resumeStage ?: SessionStore.STAGE_SCAN)
+                }
             }
 
             s.on(SocketEvents.SESSION_CLOSED) { _ ->
                 Log.d(TAG, "session:closed")
+                sessionStore.clear()
                 _state.value = PairingState.Terminated
             }
 
@@ -93,6 +106,7 @@ class PairingViewModel @Inject constructor(
     }
 
     fun reset() {
+        sessionStore.clear()
         webRtcManager.close()
         socketManager.disconnect()
         socket = null

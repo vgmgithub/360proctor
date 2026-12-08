@@ -1,4 +1,5 @@
 import { Sequelize } from 'sequelize';
+import { EXAM_FLAG_TYPES } from '@360/shared';
 import { env } from '../config/env.js';
 
 export const sequelize = new Sequelize(
@@ -51,12 +52,13 @@ export async function initDb(): Promise<void> {
 // Apply small, idempotent column patches for schema changes that don't warrant a
 // full migration tool. Each is wrapped so one failing patch can't abort startup.
 async function ensureSchemaPatches(): Promise<void> {
-  // v3.5.24 — add 'looking_away' to session_flags.flag_type. Re-running this exact
-  // MODIFY COLUMN on a table that already has the value is a harmless no-op.
+  // Keep session_flags.flag_type in step with packages/shared/flags.json. Values
+  // are only ever appended there, so this MODIFY never drops an in-use value, and
+  // re-running it on an up-to-date table is a harmless no-op.
   try {
+    const values = EXAM_FLAG_TYPES.map(t => `'${t}'`).join(',');
     await sequelize.query(
-      "ALTER TABLE session_flags MODIFY COLUMN flag_type " +
-      "ENUM('no_face','multi_face','mobile_detected','laptop_detected','tab_switch','looking_away') NOT NULL",
+      `ALTER TABLE session_flags MODIFY COLUMN flag_type ENUM(${values}) NOT NULL`,
     );
   } catch (err) {
     console.error('[db] flag_type ENUM patch skipped:', err);

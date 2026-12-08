@@ -1,4 +1,4 @@
-import type { ExamFlagType, LookAwayDirection } from '@360/shared';
+import { EXAM_FLAG_TYPES, type ExamFlagType, type LookAwayDirection } from '@360/shared';
 import { FLAG_TYPES, FLAG_CONFIG, FLAG_THRESHOLDS_LS_KEY } from './constants.js';
 
 // Human-readable label for a scan issue, given the COCO class, which camera saw it,
@@ -54,7 +54,7 @@ export function lookAwayLabel(dir: LookAwayDirection | null | undefined): string
 // Load per-flag limits, defaulting to the last values the examiner used (localStorage),
 // falling back to the FLAG_CONFIG defaults. Clamped to a sane 1–99 range. (v3.5.19)
 export function loadFlagThresholds(): Record<ExamFlagType, number> {
-  const out = Object.fromEntries(FLAG_TYPES.map(t => [t, FLAG_CONFIG[t].threshold])) as Record<ExamFlagType, number>;
+  const out = Object.fromEntries(EXAM_FLAG_TYPES.map(t => [t, FLAG_CONFIG[t].threshold])) as Record<ExamFlagType, number>;
   try {
     const raw = localStorage.getItem(FLAG_THRESHOLDS_LS_KEY);
     if (raw) {
