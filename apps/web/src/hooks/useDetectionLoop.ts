@@ -10,20 +10,24 @@ import type { FacePose, ScreenTrack } from '../lib/detection.js';
 import {
   readFacePose, distinctPersonCount, distinctScreenCount,
   distinctObjectBoxes, updateScreenTracks, signatureDistance,
+  itestFaceYawPitch, movenetHeadTurn, median,
 } from '../lib/detection.js';
 import { drawBoxes, captureVideoFrame, captureVideoFrameWithBoxes, frameSignature } from '../lib/media.js';
 import {
   SCAN_PERSON_PRESENCE_SCORE, SCAN_THREAT_MIN_SCORE, SCAN_THREAT_DEFAULT_SCORE, SCAN_DETECT_INTERVAL_MS,
-  FLAG_ALERT_MESSAGE, EXAM_FLAG_DEBOUNCE_MS, FLAG_CLEAR_RESET_TICKS,
+  FLAG_ALERT_MESSAGE, FLAG_CLEAR_RESET_TICKS,
   FRONTAL_RATIO_MARGIN, FACE_STREAK_REQ,
   ANGLE_SAMPLE_INTERVAL_MS, ANGLE_EYERATIO_GAP, ANGLE_SAMPLE_WINDOW, ANGLE_MIN_SAMPLES, ANGLE_CONFIRM_TIMEOUT_MS, ANGLE_SAME_TIMEOUT_MS,
   FACING_PHONE_MS, NO_FACE_SUSTAIN_TICKS,
   MULTI_FACE_MIN_SCORE, PERSON_MERGE_IOU, PERSON_MERGE_CONTAIN,
   MULTI_FACE_MIN_SCORE_SEC, PERSON_MERGE_IOU_SEC, PERSON_MERGE_CONTAIN_SEC,
-  MULTI_FACE_SUSTAIN_TICKS, MULTI_FACE_SUSTAIN_TICKS_SEC,
-  LOOKING_AWAY_YAW_THRESHOLD, LOOKING_AWAY_PITCH_DOWN_DELTA,
-  LOOKING_AWAY_PITCH_UP_DELTA, LOOKING_AWAY_STREAK,
-  LOOKING_AWAY_SAMPLE_MS, LOOKING_AWAY_MEDIAN_WINDOW, LOOKING_AWAY_DOMINANCE,
+  MULTI_FACE_SUSTAIN_TICKS, MULTI_FACE_SUSTAIN_TICKS_SEC, NO_FACE_SUSTAIN_TICKS_SEC,
+  DETECT_TICK_MS, DETECT_FLAG_COOLDOWN_MS,
+  ITEST_PERSON_SCORE, ITEST_PHONE_SCORE, ITEST_DEVICE_SCORE,
+  MOBILE_SUSTAIN_TICKS, DEVICE_SUSTAIN_TICKS,
+  LA_GAZE_LOOP_MS, LA_DETECT_SCORE, LA_INPUT_SIZE, LA_YAW_DELTA, LA_PITCH_DELTA,
+  LA_CALIB_MS, LA_CALIB_MIN_SAMPLES, LA_BASE_WINDOW_MS, LA_BASE_MIN_SAMPLES, LA_SUSTAIN, LA_CLEAR,
+  POSE_LOOP_MS, POSE_FRESH_MS, POSE_KP_SCORE, HEAD_FWD_RATIO, HEAD_AWAY_RATIO,
   ROOM_STALE_TICKS, SCAN_ABSENT_STREAK_SAMPLES, ADVISORY_CONFIG, FLAG_CONFIG,
   SCAN_SCENE_GRID_W, SCAN_SCENE_GRID_H, SCAN_SCENE_KEYFRAME_DIST,
   SCAN_LAPTOP_SEEN_MIN_SCORE,
@@ -169,11 +173,18 @@ export interface DetectionLoopParams {
 // self-throttling busy-guard, etc.). All refs are owned by the caller (PrimaryView)
 // and passed in by reference, so behaviour is identical to the inline version.
 export function useDetectionLoop(p: DetectionLoopParams): void {
-  // Raw yaw/pitch sample windows for the looking-away median filter (v3.5.42).
-  // Hook-internal: purely a signal-processing buffer — flushed on face loss and
-  // self-flushing within LOOKING_AWAY_MEDIAN_WINDOW samples, so it needs none of
-  // the App-level reset choreography the verdict refs do.
-  const gazeMedianRef = useRef<{ yaw: number[]; pitch: number[] }>({ yaw: [], pitch: [] });
+  // iTest looking-away state (v3.5.45). Hook-internal; reset whenever the
+  // primary leaves the exam so each exam calibrates afresh (iTest calibrates at
+  // engine start). yaw/pitch buffers feed the rolling-median baseline.
+  const laRef = useRef({
+    calibStart: 0, calibN: 0, calibrated: false,
+    bufYaw: [] as { v: number; ts: number }[], bufPitch: [] as { v: number; ts: number }[],
+    yawBase: 0, pitchBase: 0, hit: 0, clear: 0,
+  });
+  // MoveNet head-turn freshness (iTest headFacingTs / headAwayTs / headAwayDir).
+  const poseRef = useRef({ model: null as any, lastRun: 0, facingTs: 0, awayTs: 0, awayDir: null as 'left' | 'right' | null });
+  // Primary-camera sustain streaks for phone / extra-device (iTest SUSTAIN).
+  const objStreakRef = useRef({ mobile: 0, device: 0 });
   useEffect(() => {
     if (!p.webrtcActiveState) return;
     let cancelled = false;
@@ -195,16 +206,28 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
         // Load weights from our own server — no Google CDN dependency
         const model    = await cocoSsd.load({
           base: 'lite_mobilenet_v2',
-          modelUrl: `${window.location.origin}/360poc/models/ssd/model.json`,
+          modelUrl: `${window.location.origin}${import.meta.env.BASE_URL}models/ssd/model.json`,
         });
 
         // Load face-api (TinyFaceDetector + 68-landmark tiny model) for
         // angle-check and looking-away detection. Self-hosted, ~270 KB total.
         const faceapi  = await import('@vladmandic/face-api');
-        const faBase   = `${window.location.origin}/360poc/models/face_api`;
+        // BASE_URL = '/360poc/' in production builds, '/' in dev (v3.5.45 — dev
+        // previously requested /360poc/models/* and got index.html back).
+        const faBase   = `${window.location.origin}${import.meta.env.BASE_URL}models/face_api`;
         await faceapi.nets.tinyFaceDetector.loadFromUri(faBase);
         await faceapi.nets.faceLandmark68TinyNet.loadFromUri(faBase);
         p.faceApiRef.current = faceapi;
+
+        // MoveNet SinglePose Lightning (iTest's head-turn corroboration for
+        // looking-away). Optional, like in iTest: if it fails to load,
+        // looking-away still runs on face landmarks alone.
+        try {
+          poseRef.current.model = await tf.loadGraphModel(`${window.location.origin}${import.meta.env.BASE_URL}models/movenet/model.json`);
+        } catch (e) {
+          console.warn('[ai] MoveNet unavailable — looking-away uses face landmarks only', e);
+          poseRef.current.model = null;
+        }
 
         clearTimeout(loadTimeoutId);
         if (cancelled) return;
@@ -236,7 +259,7 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
           const sid = p.sessionIdRef.current;
           if (!sid) return;
           const key = `ef-${flagType}-${source}`;
-          if (now - (p.lastFlagRef.current[key] ?? 0) < EXAM_FLAG_DEBOUNCE_MS) return;
+          if (now - (p.lastFlagRef.current[key] ?? 0) < DETECT_FLAG_COOLDOWN_MS) return;
           p.lastFlagRef.current[key] = now;
           // Immediate candidate-facing alert — don't wait for the server ACK so the
           // exam banner + event log react the instant the violation is detected.
@@ -443,6 +466,11 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
 
         const runDetectTick = async () => {
           const curState = p.stateRef.current;
+          if (curState !== 'exam' && laRef.current.calibStart) {
+            // Fresh calibration + baseline for every exam (iTest calibrates at start).
+            laRef.current = { calibStart: 0, calibN: 0, calibrated: false, bufYaw: [], bufPitch: [], yawBase: 0, pitchBase: 0, hit: 0, clear: 0 };
+            objStreakRef.current = { mobile: 0, device: 0 };
+          }
           const sid      = p.sessionIdRef.current;
           const now      = Date.now();
 
@@ -880,15 +908,16 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
               // (watch the room/presence); on the PRIMARY it also stands in for "is the
               // candidate even there". Kept at 0.55 for presence — a present person
               // clears it easily; the sustain streak below absorbs single-frame dips.
-              const personCount = countInPreds(preds, 'person', 0.55);
-              const phones  = countInPreds(preds, 'cell phone');
-              // For laptops: flag if 2+ detected (1 = primary PC in background, normal)
-              // ≥0.50 confidence so a clearly-present screen counts but ambient
-              // rectangles (books, dark/off monitors, window frames) don't — important
-              // now that the PRIMARY flags at the first device it sees.
-              const devices = countInPreds(preds, 'laptop', 0.5)
-                            + countInPreds(preds, 'tv', 0.5)
-                            + countInPreds(preds, 'monitor', 0.5);
+              const isPri = src === 'primary';
+              const personCount = countInPreds(preds, 'person', ITEST_PERSON_SCORE);
+              const phones  = countInPreds(preds, 'cell phone', ITEST_PHONE_SCORE);
+              // Devices: PRIMARY uses iTest's DEVICE_SCORE (0.35). The room camera
+              // keeps ≥0.50 — its wide, compressed view of the candidate's own PC
+              // and ambient rectangles needs the stricter bar (v3.5.45).
+              const devScore = isPri ? ITEST_DEVICE_SCORE : 0.5;
+              const devices = countInPreds(preds, 'laptop', devScore)
+                            + countInPreds(preds, 'tv', devScore)
+                            + countInPreds(preds, 'monitor', devScore);
               const examVid  = src === 'primary' ? p.localVideoRef.current : p.remoteVideoRef.current;
 
               // ── No-Face / person-absent (SUSTAINED + FACE FALLBACK) ──────────
@@ -912,7 +941,7 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
               const noFaceRaw = personCount === 0 && !faceSeen && !(src === 'primary' && p.facingPhoneRef.current);
               const nfStreak  = noFaceRaw ? (p.noFaceStreakRef.current[src] ?? 0) + 1 : 0;
               p.noFaceStreakRef.current[src] = nfStreak;
-              checkFlag('no_face', src, nfStreak >= NO_FACE_SUSTAIN_TICKS, now, examVid, preds);
+              checkFlag('no_face', src, nfStreak >= (isPri ? NO_FACE_SUSTAIN_TICKS : NO_FACE_SUSTAIN_TICKS_SEC), now, examVid, preds);
 
               // ── Multiple people (DE-DUPLICATED + SUSTAINED) ──────────────────
               // Count DISTINCT people (overlapping/contained COCO boxes for one body
@@ -922,7 +951,7 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
               const isSecCam = src === 'secondary';
               const distinct = distinctPersonCount(
                 preds,
-                isSecCam ? MULTI_FACE_MIN_SCORE_SEC : MULTI_FACE_MIN_SCORE,
+                isSecCam ? MULTI_FACE_MIN_SCORE_SEC : ITEST_PERSON_SCORE, // primary: iTest counts people at PERSON_SCORE
                 isSecCam ? PERSON_MERGE_IOU_SEC     : PERSON_MERGE_IOU,
                 isSecCam ? PERSON_MERGE_CONTAIN_SEC : PERSON_MERGE_CONTAIN,
               );
@@ -931,153 +960,170 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
               const mfSustain = isSecCam ? MULTI_FACE_SUSTAIN_TICKS_SEC : MULTI_FACE_SUSTAIN_TICKS;
               checkFlag('multi_face', src, mfStreak >= mfSustain, now, examVid, preds);
 
-              checkFlag('mobile_detected', src, phones > 0, now, examVid, preds);
               // PRIMARY webcam can't see its own screen → any laptop/TV it sees is an
               // EXTRA device, so flag at ≥1. The room camera legitimately shows the
               // candidate's own PC, so it still needs ≥2 before flagging.
-              checkFlag('laptop_detected', src, devices >= (src === 'primary' ? 1 : 2), now, examVid, preds);
+              const deviceHit = devices >= (isPri ? 1 : 2);
+              if (isPri) {
+                // iTest SUSTAIN: phone 2 reads, extra device 3 reads before counting.
+                const os = objStreakRef.current;
+                os.mobile = phones > 0 ? os.mobile + 1 : 0;
+                os.device = deviceHit  ? os.device + 1 : 0;
+                checkFlag('mobile_detected', src, os.mobile >= MOBILE_SUSTAIN_TICKS, now, examVid, preds);
+                checkFlag('laptop_detected', src, os.device >= DEVICE_SUSTAIN_TICKS, now, examVid, preds);
+              } else {
+                checkFlag('mobile_detected', src, phones > 0, now, examVid, preds);
+                checkFlag('laptop_detected', src, deviceHit, now, examVid, preds);
+              }
 
               flagInputs[src] = { personCount, distinctPeople: distinct, phones, devices, noFaceStreak: nfStreak, multiFaceStreak: mfStreak };
             }
             if (p.debugRef.current) p.setDebugFlagInputs(flagInputs);
 
-            // ── Looking-away detection on PRIMARY camera — ADVISORY ONLY ─────
-            // Left/right from yaw, up/down from pitch (vs the calibrated baseline).
-            // Runs on its own face-api inference cadence (LOOKING_AWAY_SAMPLE_MS,
-            // so it doesn't block the 1 Hz COCO-SSD). v3.5.25: this is a *posture
-            // nudge only* — it shows the real-time banner but DOES NOT count toward
-            // termination (the head-pose estimate from the tiny landmark model is
-            // too noisy to end an exam on). It is also suppressed while the
-            // candidate is turned toward the phone (legitimate — same suppression
-            // the no_face flag uses).
-            //
-            // v3.5.42 — rebuilt per the approved looking-away design, fixing why
-            // "Looking Down" dominated every movement:
-            //   • pitch itself was rebuilt in readFacePose (roll-corrected,
-            //     inter-ocular-normalized — no more yaw/scale leak into "down");
-            //   • up/down verdicts now REQUIRE a calibrated baseline — the old
-            //     PITCH_BASELINE_DEFAULT (0.30) sat far below real resting pitch
-            //     (a laptop camera looks UP at the face), so downMag was positive
-            //     at rest and "down" won the argmax before any movement;
-            //   • axes compete on NORMALIZED scores (deviation ÷ own threshold)
-            //     with a dominance margin, instead of a raw max() of mixed units;
-            //   • raw yaw/pitch pass a median-of-N spike filter before any
-            //     thresholding (single-frame landmark glitches discarded);
-            //   • face-loss no longer defaults to 'down' — it holds the last
-            //     known direction (trajectory) or stays silent.
-            if (p.faceApiRef.current && p.localVideoRef.current &&
-                now - (p.lastFlagRef.current['gaze_check'] ?? 0) > LOOKING_AWAY_SAMPLE_MS) {
-              p.lastFlagRef.current['gaze_check'] = now;
-              const fa   = p.faceApiRef.current;
-              const opts = new fa.TinyFaceDetectorOptions({ scoreThreshold: 0.5 });
+            // ── Looking-away on PRIMARY camera — iTest auto-proctoring method (v3.5.45) ──
+            // Ported from the iTest exam engine (examproctor.js faceApiLoop + poseLoop)
+            // so looking left/right/up/down is judged exactly as iTest judges it:
+            //   • only with exactly ONE person on the laptop camera;
+            //   • face-api TinyFaceDetector (inputSize 224, score 0.5) + tiny 68 landmarks
+            //     every LA_GAZE_LOOP_MS (1.5 s);
+            //   • yaw/pitch from nose tip vs outer eye corners / eyes→mouth span;
+            //   • per-candidate ROLLING-MEDIAN baseline over 45 s (self-corrects a bad
+            //     start); no verdict until LA_CALIB_MS (3 s) of calibration;
+            //   • away = |yaw−base| > 0.20  OR  |pitch−base| > 0.12  OR MoveNet head turned;
+            //   • face lost while one person present: away unless MoveNet sees the head
+            //     facing the screen (that's posture, not looking away);
+            //   • SUSTAIN 3 reads to raise, CLEAR 2 reads to drop.
+            // Stays ADVISORY in 360 (banner + proctor signal, never counted) — the flag's
+            // behaviour/limits are unchanged; only the model, values and timing are iTest's.
+            // Facing-the-paired-phone suppression is kept (360's dual-camera rule).
+            const priVideo = p.localVideoRef.current;
+            const poseM = poseRef.current;
+
+            // MoveNet head check on its own cadence (iTest POSE_LOOP_MS).
+            if (poseM.model && priVideo && priVideo.readyState >= 2 && now - poseM.lastRun >= POSE_LOOP_MS) {
+              poseM.lastRun = now;
               try {
-                const result = await fa
-                  .detectSingleFace(p.localVideoRef.current, opts)
-                  .withFaceLandmarks(true);
-                const pose = readFacePose(result);
-
-                // Which way is the head turned? (v3.5.42 decision layer)
-                let dir: LookAwayDirection | null = null;
-                if (pose) {
-                  // Median-of-N spike filter on the RAW angles, before any
-                  // thresholding — a single glitched landmark frame (the main
-                  // false-"down" source) is discarded by the median instead of
-                  // flipping the verdict.
-                  const gm = gazeMedianRef.current;
-                  gm.yaw.push(pose.yaw); gm.pitch.push(pose.pitch);
-                  if (gm.yaw.length > LOOKING_AWAY_MEDIAN_WINDOW) { gm.yaw.shift(); gm.pitch.shift(); }
-                  const median = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
-                  const yawMed   = median(gm.yaw);
-                  const pitchMed = median(gm.pitch);
-
-                  // Up/down REQUIRES a calibrated per-person baseline (v3.5.42) —
-                  // with none yet, pitch verdicts are disabled (yaw-only) rather
-                  // than judged against a hardcoded guess that made "down" fire
-                  // at rest. Baseline capture runs in Step 3 whenever the
-                  // candidate is frontal + near-zero yaw, so it exists within
-                  // seconds of a normal face-check.
-                  const base = p.pitchBaselineRef.current;
-
-                  // Normalized axis scores: deviation ÷ own threshold, >1 ⇒ breach.
-                  // Comparable across axes — unlike the old raw max() of mixed
-                  // units, where the chronically-inflated down term won the argmax.
-                  const yawScore  = Math.abs(yawMed) / LOOKING_AWAY_YAW_THRESHOLD;
-                  const downScore = base !== null ? (pitchMed - base) / LOOKING_AWAY_PITCH_DOWN_DELTA : 0;
-                  const upScore   = base !== null ? (base - pitchMed) / LOOKING_AWAY_PITCH_UP_DELTA   : 0;
-                  const ranked = [
-                    { d: (yawMed > 0 ? 'right' : 'left') as LookAwayDirection, s: yawScore },
-                    { d: 'down' as LookAwayDirection, s: downScore },
-                    { d: 'up'   as LookAwayDirection, s: upScore },
-                  ].sort((a, b) => b.s - a.s);
-                  if (ranked[0].s > 1) {
-                    // Axis dominance: the winner must clearly beat the runner-up,
-                    // or we hold the previous verdict instead of flip-flopping on
-                    // an ambiguous diagonal movement.
-                    dir = (ranked[1].s <= 1 || ranked[0].s >= ranked[1].s * LOOKING_AWAY_DOMINANCE)
-                      ? ranked[0].d
-                      : p.lookingAwayDirRef.current;
-                  }
-                } else {
-                  // Face lost — flush the median window (samples across a face-loss
-                  // gap are not a continuous signal).
-                  gazeMedianRef.current.yaw.length = 0;
-                  gazeMedianRef.current.pitch.length = 0;
-                  if (countInPreds(detections['primary'] ?? [], 'person', 0.55) >= 1) {
-                    // Candidate clearly present (COCO sees a body) but no landmarks →
-                    // head turned far enough that the face left the detector. Hold the
-                    // last known direction (a face lost mid-turn kept going the way it
-                    // was already going). v3.5.42: NO 'down' default any more — if no
-                    // trajectory is known, stay silent rather than fabricate a
-                    // direction (the old `?? 'down'` was the last of the "everything
-                    // is down" causes).
-                    dir = p.lookingAwayDirRef.current;
-                  }
+                const tf = await import('@tensorflow/tfjs');
+                const W = priVideo.videoWidth, H = priVideo.videoHeight;
+                if (W > 0 && H > 0) {
+                  const out = tf.tidy(() => {
+                    const img = tf.image.resizeBilinear(tf.browser.fromPixels(priVideo), [192, 192]);
+                    return poseM.model.predict(img.toInt().expandDims(0)) as any;
+                  });
+                  const data = await out.data() as Float32Array;   // [1,1,17,3] → y, x, score
+                  out.dispose();
+                  const kp = Array.from({ length: 17 }, (_, i) => ({
+                    y: data[i * 3] * H, x: data[i * 3 + 1] * W, score: data[i * 3 + 2],
+                  }));
+                  const turn = movenetHeadTurn(kp, POSE_KP_SCORE, HEAD_FWD_RATIO, HEAD_AWAY_RATIO);
+                  if (turn === 'forward') poseM.facingTs = now;
+                  else if (turn) { poseM.awayTs = now; poseM.awayDir = turn; }
                 }
+              } catch { /* ignore single-frame pose error */ }
+            }
 
-                // Turning toward the paired phone is legitimate, not a posture
-                // problem — drop the direction so the banner clears.
-                if (p.facingPhoneRef.current) dir = null;
+            if (p.faceApiRef.current && priVideo &&
+                now - (p.lastFlagRef.current['gaze_check'] ?? 0) >= LA_GAZE_LOOP_MS) {
+              p.lastFlagRef.current['gaze_check'] = now;
+              const la = laRef.current;
+              const fa = p.faceApiRef.current;
+              const pc = countInPreds(detections['primary'] ?? [], 'person', ITEST_PERSON_SCORE);
+              let away = false;
+              let dir: LookAwayDirection | null = null;
+              let judged = true;   // false = neutral read (no single person / calibrating)
 
-                if (dir) {
-                  p.lookingAwayStreakRef.current++;
-                  const sustained = p.lookingAwayStreakRef.current >= LOOKING_AWAY_STREAK;
-                  if (sustained) {
-                    // Banner only (advisory) — emit when newly active OR direction changed.
-                    if (!p.lookingAwayActiveRef.current || p.lookingAwayDirRef.current !== dir) {
-                      p.lookingAwayActiveRef.current = true;
-                      p.lookingAwayDirRef.current = dir;
-                      p.setLookingAway(true);
-                      p.setLookingAwayDir(dir);
-                      p.socketRef.current?.emit(SocketEvents.SESSION_LOOKING_AWAY, {
-                        sessionId: sid, active: true, direction: dir,
-                      } as LookingAwayPayload);
-                      // Advisory evidence for the timeline (v3.5.34) — never a
-                      // counted violation, just visual context for the examiner.
-                      const laFrame = captureVideoFrameWithBoxes(p.localVideoRef.current!, detections['primary'] ?? [], p.debugRef.current);
-                      if (laFrame) {
-                        p.addAdvisorySnapshot({
-                          ts: now, frame: laFrame, source: 'primary', kind: 'advisory',
-                          label: `${FLAG_CONFIG.looking_away.label} (${dir.toUpperCase()})`,
-                          icon: FLAG_CONFIG.looking_away.icon,
-                        });
+              if (pc !== 1) {
+                judged = false;   // gaze is meaningful only with exactly one person (iTest)
+              } else {
+                try {
+                  const opts = new fa.TinyFaceDetectorOptions({ inputSize: LA_INPUT_SIZE, scoreThreshold: LA_DETECT_SCORE });
+                  const result = await fa.detectSingleFace(priVideo, opts).withFaceLandmarks(true);
+                  const poseFwd    = !!poseM.model && now - poseM.facingTs < POSE_FRESH_MS;
+                  const poseTurned = !!poseM.model && now - poseM.awayTs   < POSE_FRESH_MS;
+                  if (!result) {
+                    // One person but no frontal face: turned away, unless MoveNet sees
+                    // the head facing the screen (lean/recline → posture, not a flag).
+                    if (poseFwd || !la.calibrated) { away = false; }
+                    else { away = true; dir = poseTurned ? poseM.awayDir : p.lookingAwayDirRef.current; }
+                  } else {
+                    const yp = itestFaceYawPitch(result);
+                    if (yp) {
+                      // Calibration (one-shot, CALIB_MS) + rolling-median baseline.
+                      if (!la.calibStart) la.calibStart = now;
+                      la.calibN++;
+                      if (!la.calibrated && now - la.calibStart >= LA_CALIB_MS && la.calibN >= LA_CALIB_MIN_SAMPLES) la.calibrated = true;
+                      la.bufYaw.push({ v: yp.yaw, ts: now }); la.bufPitch.push({ v: yp.pitch, ts: now });
+                      while (la.bufYaw.length   && now - la.bufYaw[0].ts   > LA_BASE_WINDOW_MS) la.bufYaw.shift();
+                      while (la.bufPitch.length && now - la.bufPitch[0].ts > LA_BASE_WINDOW_MS) la.bufPitch.shift();
+                      if (la.bufYaw.length >= LA_BASE_MIN_SAMPLES) {
+                        la.yawBase   = median(la.bufYaw.map(s => s.v));
+                        la.pitchBase = median(la.bufPitch.map(s => s.v));
                       }
                     }
-                    // NOTE: deliberately NO checkFlag here — looking-away never counts
-                    // toward termination (advisory posture nudge only). See v3.5.25.
+                    if (!la.calibrated) {
+                      judged = false;   // neutral while still calibrating the baseline
+                    } else {
+                      const yawDev   = yp ? yp.yaw   - la.yawBase   : 0;
+                      const pitchDev = yp ? yp.pitch - la.pitchBase : 0;
+                      const faceTurned = !!yp && Math.abs(yawDev)   > LA_YAW_DELTA;
+                      const faceVert   = !!yp && Math.abs(pitchDev) > LA_PITCH_DELTA;
+                      away = faceTurned || faceVert || poseTurned;
+                      // Direction, iTest priority: MoveNet turn, then landmark yaw, then
+                      // pitch (laptop webcam below eye level: pitch rises looking DOWN).
+                      if (away) {
+                        dir = poseTurned && poseM.awayDir ? poseM.awayDir
+                            : faceTurned ? (yawDev > 0 ? 'right' : 'left')
+                            : faceVert   ? (pitchDev > 0 ? 'down' : 'up')
+                            : null;
+                      }
+                    }
                   }
-                } else {
-                  p.lookingAwayStreakRef.current = 0;
-                  if (p.lookingAwayActiveRef.current) {
-                    p.lookingAwayActiveRef.current = false;
-                    p.lookingAwayDirRef.current = null;
-                    p.setLookingAway(false);
-                    p.setLookingAwayDir(null);
-                    p.socketRef.current?.emit(SocketEvents.SESSION_LOOKING_AWAY, {
-                      sessionId: sid, active: false,
-                    } as LookingAwayPayload);
+                } catch { judged = false; /* ignore single-frame error */ }
+              }
+
+              // Turning toward the paired phone is legitimate in 360 — never "away".
+              if (p.facingPhoneRef.current) away = false;
+
+              // Debounce exactly like iTest observe(): SUSTAIN to raise, CLEAR to drop.
+              // (A neutral read — calibrating / not exactly one person — counts as clear,
+              // as iTest's observe(false) does.)
+              if (away) { la.hit++; la.clear = 0; }
+              else      { la.clear++; la.hit = 0; }
+              void judged;
+
+              if (away && la.hit >= LA_SUSTAIN) {
+                // A banner needs a direction; with none known (face lost, no MoveNet
+                // turn, no prior direction) hold off rather than invent one.
+                const d = dir ?? p.lookingAwayDirRef.current;
+                if (d && (!p.lookingAwayActiveRef.current || p.lookingAwayDirRef.current !== d)) {
+                  p.lookingAwayActiveRef.current = true;
+                  p.lookingAwayDirRef.current = d;
+                  p.setLookingAway(true);
+                  p.setLookingAwayDir(d);
+                  p.socketRef.current?.emit(SocketEvents.SESSION_LOOKING_AWAY, {
+                    sessionId: sid, active: true, direction: d,
+                  } as LookingAwayPayload);
+                  // Advisory evidence for the timeline — never a counted violation.
+                  const laFrame = captureVideoFrameWithBoxes(priVideo, detections['primary'] ?? [], p.debugRef.current);
+                  if (laFrame) {
+                    p.addAdvisorySnapshot({
+                      ts: now, frame: laFrame, source: 'primary', kind: 'advisory',
+                      label: `${FLAG_CONFIG.looking_away.label} (${d.toUpperCase()})`,
+                      icon: FLAG_CONFIG.looking_away.icon,
+                    });
                   }
                 }
-              } catch { /* ignore single-frame error */ }
+                // NOTE: deliberately NO checkFlag — looking-away stays advisory in 360.
+              } else if (!away && la.clear >= LA_CLEAR && p.lookingAwayActiveRef.current) {
+                p.lookingAwayActiveRef.current = false;
+                p.lookingAwayDirRef.current = null;
+                p.setLookingAway(false);
+                p.setLookingAwayDir(null);
+                p.socketRef.current?.emit(SocketEvents.SESSION_LOOKING_AWAY, {
+                  sessionId: sid, active: false,
+                } as LookingAwayPayload);
+              }
+              p.lookingAwayStreakRef.current = la.hit;
             }
           }
         };
@@ -1089,7 +1135,7 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
           if (p.detectBusyRef.current) return;
           p.detectBusyRef.current = true;
           runDetectTick().finally(() => { p.detectBusyRef.current = false; });
-        }, 1000);   // 1 s — exam/face-check cadence (scanning is handled below)
+        }, DETECT_TICK_MS);   // 700 ms — iTest OBJ_LOOP_MS (scanning is handled below)
 
         p.detectionRef.current = intervalId;
 

@@ -324,3 +324,54 @@ export function updateScreenTracks(
 
   return needFrame;
 }
+
+// ── iTest auto-proctoring head pose (v3.5.45) ────────────────────────────────
+// Ported 1:1 from the iTest exam engine (examproctor.js `faceYawPitch`) so the
+// laptop's looking-away verdicts match iTest's. Uses face-api 68-pt landmarks:
+// nose tip (30) vs the midpoint of the OUTER eye corners (36, 45), normalised by
+// the eye span → yaw (signed, + = nose toward frame-right). Pitch = where the
+// nose tip sits within the eyes→mouth-corners span (48, 54); self-normalising
+// and distance-proof. Judged against a rolling-median baseline, not absolutes.
+export interface HeadYawPitch { yaw: number; pitch: number }
+export function itestFaceYawPitch(res: any): HeadYawPitch | null {
+  try {
+    const lm  = res?.landmarks;
+    const pos = lm?.positions ?? lm?._positions;
+    if (!pos || pos.length < 68) return null;
+    const le = pos[36], re = pos[45], nt = pos[30], ml = pos[48], mr = pos[54];
+    const span = Math.abs(re.x - le.x);
+    const eyeMidY = (le.y + re.y) / 2, mouthMidY = (ml.y + mr.y) / 2;
+    const vspan = mouthMidY - eyeMidY;
+    if (span <= 0 || vspan <= 0) return null;
+    return { yaw: (nt.x - (le.x + re.x) / 2) / span, pitch: (nt.y - eyeMidY) / vspan };
+  } catch { return null; }
+}
+
+export function median(a: number[]): number {
+  if (!a.length) return 0;
+  const s = [...a].sort((x, y) => x - y);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+// MoveNet SinglePose head check (iTest poseLoop). `kp` = 17 keypoints in PIXEL
+// coords {x, y, score} (COCO order: 0 nose, 1 L-eye, 2 R-eye, 5/6 shoulders).
+// Returns 'forward' (facing the screen), 'left'/'right' (head turned), or null
+// (dead-band between the two ratios, or keypoints not confident enough).
+export type HeadTurn = 'forward' | 'left' | 'right' | null;
+export function movenetHeadTurn(
+  kp: { x: number; y: number; score: number }[],
+  minScore: number, fwdRatio: number, awayRatio: number,
+): HeadTurn {
+  if (!kp || kp.length < 7) return null;
+  const nose = kp[0], lEye = kp[1], rEye = kp[2], lSh = kp[5], rSh = kp[6];
+  if (!(nose.score > minScore && lEye.score > minScore && rEye.score > minScore)) return null;
+  const shoulderW = (lSh.score > minScore && rSh.score > minScore) ? Math.hypot(lSh.x - rSh.x, lSh.y - rSh.y) : 0;
+  const eyeMid = (lEye.x + rEye.x) / 2, eyeSpan = Math.abs(rEye.x - lEye.x);
+  const scale = shoulderW > 0 ? shoulderW : eyeSpan * 3;   // fallback scale if torso hidden
+  if (eyeSpan <= 0 || eyeSpan <= scale * 0.10) return null;
+  const ratio = Math.abs(nose.x - eyeMid) / eyeSpan;
+  if (ratio < fwdRatio) return 'forward';
+  if (ratio > awayRatio) return (nose.x - eyeMid) > 0 ? 'right' : 'left';
+  return null;
+}

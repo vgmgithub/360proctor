@@ -6,8 +6,8 @@ import { EXAM_FLAGS, EXAM_FLAG_TYPES, type ExamFlagType, type UnpairReason } fro
 // bundle (PWAs are notorious for a stale cached build silently sticking
 // around). Bump BOTH values on every change that ships; this is the single
 // source of truth other code should not duplicate.
-export const APP_VERSION   = 'v3.5.44';
-export const APP_BUILD_TAG = 'device-health-resume'; // short slug for the latest change, for a quick "is this the one?" check
+export const APP_VERSION   = 'v3.5.45';
+export const APP_BUILD_TAG = 'itest-autoproctor-profile'; // short slug for the latest change, for a quick "is this the one?" check
 
 export const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? (import.meta.env.DEV ? window.location.origin : 'http://localhost:4000');
 export const API_BASE   = (import.meta.env.VITE_API_BASE as string) || `${SERVER_URL}/api`;
@@ -35,7 +35,41 @@ export const UNPAIR_REASONS: { value: UnpairReason; label: string }[] = [
 export const SCAN_DURATION          = 10;   // seconds for 360° room scan
 export const SCAN_MOTION_THRESHOLD  = 0.30; // 30% of pixels must change (panning motion)
 export const SCAN_FRAME_SAMPLE_MS   = 2000; // capture frame every 2 seconds for motion analysis
-export const FACE_STREAK_REQ = 3;    // consecutive both-camera confirmations before ready
+export const FACE_STREAK_REQ = 4;    // consecutive both-camera confirmations before ready (v3.5.45: 3→4 keeps ≈3 s at the 700 ms tick)
+
+// ── iTest auto-proctoring profile (v3.5.45) ─────────────────────────────────
+// Detection models, confidences and check timings for the PRIMARY (laptop)
+// camera are taken from the iTest exam engine's auto-proctoring engine
+// (saas/itest/frontend/public/proctor-engine/examproctor.js, `T` object), so
+// both products judge the laptop webcam the same way. Flag types and their
+// termination limits are NOT changed here (they live in packages/shared/flags.json).
+// The SECONDARY (phone) camera keeps its own tuned values below (`*_SEC`),
+// re-expressed in ticks so their wall-clock timing is unchanged.
+export const DETECT_TICK_MS            = 700;   // iTest OBJ_LOOP_MS — COCO-SSD people/phone/device tick (was 1000)
+export const DETECT_FLAG_COOLDOWN_MS   = 30000; // iTest COOLDOWN_MS — min gap before re-counting a still-active flag (was 10 s)
+export const ITEST_PERSON_SCORE        = 0.55;  // iTest PERSON_SCORE — person presence AND person count
+export const ITEST_PHONE_SCORE         = 0.35;  // iTest PHONE_SCORE
+export const ITEST_DEVICE_SCORE        = 0.35;  // iTest DEVICE_SCORE (laptop/tv/monitor)
+export const MOBILE_SUSTAIN_TICKS      = 2;     // iTest SUSTAIN.mobileDetect (≈1.4 s)
+export const DEVICE_SUSTAIN_TICKS      = 3;     // iTest SUSTAIN.extraDevice  (≈2.1 s)
+// Looking-away (head pose, primary only) — iTest faceApiLoop + poseLoop
+export const LA_GAZE_LOOP_MS           = 1500;  // iTest GAZE_LOOP_MS — face-api head-pose sample cadence
+export const LA_DETECT_SCORE           = 0.5;   // iTest DETECT_SCORE — TinyFaceDetector scoreThreshold
+export const LA_INPUT_SIZE             = 224;   // iTest TinyFaceDetectorOptions inputSize (face loop)
+export const LA_YAW_DELTA              = 0.20;  // iTest FACE_YAW_DELTA   — |yaw − baseline| → left/right
+export const LA_PITCH_DELTA            = 0.12;  // iTest FACE_PITCH_DELTA — |pitch − baseline| → up/down
+export const LA_CALIB_MS               = 3000;  // iTest CALIB_MS — neutral collection before any verdict
+export const LA_CALIB_MIN_SAMPLES      = 3;     // iTest: calibrates once ≥3 samples in CALIB_MS
+export const LA_BASE_WINDOW_MS         = 45000; // iTest HEAD_BASE_WINDOW_MS — rolling-median baseline window
+export const LA_BASE_MIN_SAMPLES       = 4;     // iTest: baseline updates once ≥4 samples in the window
+export const LA_SUSTAIN                = 3;     // iTest SUSTAIN.lookingAway (≈4.5 s at 1.5 s)
+export const LA_CLEAR                  = 2;     // iTest CLEAR — consecutive clear reads to drop it
+// MoveNet SinglePose Lightning head-turn corroboration (iTest poseLoop)
+export const POSE_LOOP_MS              = 1100;  // iTest POSE_LOOP_MS
+export const POSE_FRESH_MS             = 1600;  // iTest POSE_FRESH_MS — how long a head reading stays usable
+export const POSE_KP_SCORE             = 0.3;   // iTest POSE_KP_SCORE — min keypoint confidence
+export const HEAD_FWD_RATIO            = 0.25;  // iTest — |nose.x − eyeMidX| / eyeSpan below → facing screen
+export const HEAD_AWAY_RATIO           = 0.33;  // iTest — above → head turned away (gap = dead-band)
 
 // ── Scan threat-detection accuracy (v3.5.7) ──────────────────────────────────
 // COCO-SSD lite_mobilenet_v2 emits low-confidence false positives, especially on
@@ -201,8 +235,9 @@ export const FRONTAL_RATIO_MARGIN = 0.05; // phone eyeRatio must beat the laptop
 // 0.55 while the person is plainly present, fired a violation. These streaks
 // require a condition to hold for N consecutive 1 Hz ticks before it can count —
 // a person clearly present never produces N misses in a row, so flicker is killed.
-export const NO_FACE_SUSTAIN_TICKS    = 5; // ~5 s of continuous absence before "no_face" counts
-export const MULTI_FACE_SUSTAIN_TICKS = 3; // ~3 s of a genuine 2nd person before "multi_face" counts
+export const NO_FACE_SUSTAIN_TICKS    = 3; // PRIMARY — iTest SUSTAIN.noFace (≈2.1 s at 700 ms; was 5 × 1 s)
+export const MULTI_FACE_SUSTAIN_TICKS = 2; // PRIMARY — iTest SUSTAIN.multiFace (≈1.4 s; was 3 × 1 s)
+export const NO_FACE_SUSTAIN_TICKS_SEC = 7; // SECONDARY — unchanged ≈5 s, re-expressed for the 700 ms tick
 // "Multiple people" counts DISTINCT person boxes. COCO often emits several
 // overlapping/duplicate boxes for one body (raised arm, torso split, reflection),
 // so we de-duplicate by overlap before counting and use the project's stricter
@@ -218,7 +253,7 @@ export const PERSON_MERGE_CONTAIN     = 0.60; // a box this contained inside ano
 export const MULTI_FACE_MIN_SCORE_SEC = 0.45;          // lower floor — a 2nd person in the wide room shot is small/lossy
 export const PERSON_MERGE_IOU_SEC     = 0.55;
 export const PERSON_MERGE_CONTAIN_SEC = 0.80;
-export const MULTI_FACE_SUSTAIN_TICKS_SEC = 2;         // room camera flags a 2nd person faster (~2 s vs 3 s on primary)
+export const MULTI_FACE_SUSTAIN_TICKS_SEC = 3;         // room camera: unchanged ≈2 s (v3.5.45: 2 → 3 ticks for the 700 ms tick)
 
 // ── Frozen room-feed detection (v3.5.31) ─────────────────────────────────────
 // WebRTC can keep reporting "connected" while the phone's video is frozen (OS
@@ -227,7 +262,7 @@ export const MULTI_FACE_SUSTAIN_TICKS_SEC = 2;         // room camera flags a 2n
 // falsely. Detected by watching the inbound framesDecoded stat: if it stops
 // advancing for this many consecutive 1 Hz ticks, the room feed is stale and
 // secondary-camera violations are suppressed until frames flow again.
-export const ROOM_STALE_TICKS = 4;
+export const ROOM_STALE_TICKS = 6; // unchanged ≈4 s (v3.5.45: 4 → 6 ticks for the 700 ms tick)
 
 // ── 360°-scan pan-rotation requirement (v3.5.31, fixed v3.5.40) ──────────────
 // The motion check alone only proves pixels changed — waving the phone at the

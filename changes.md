@@ -26,6 +26,17 @@ Reverse-chronological log of changes. Every change is snapshotted into `backups/
 
 ---
 
+## v3.5.45 — 2026-12-08 — Laptop camera uses the iTest auto-proctoring models, values and timings
+- **What & why:** looking left/right/up/down was less clear than in the iTest exam engine. The PRIMARY (laptop) camera now uses iTest's auto-proctoring engine (`saas/itest/frontend/public/proctor-engine/examproctor.js`) for models, confidences and check timings. **Flag types and their termination limits are unchanged**; looking-away stays advisory (never counted).
+- **Looking-away (ported 1:1, equivalence-tested against iTest's own functions):** face-api TinyFaceDetector (inputSize 224, score 0.5) + tiny 68 landmarks every 1.5 s; yaw = nose vs outer-eye-corner midpoint ÷ eye span, pitch = nose position within eyes→mouth span; 3 s calibration then a 45 s rolling-median baseline; away if |Δyaw| > 0.20 or |Δpitch| > 0.12 or MoveNet sees the head turned; face lost with one person = away unless MoveNet sees the head facing the screen; 3 reads to raise, 2 to clear; judged only with exactly one person. Facing-the-phone suppression kept.
+- **New model:** MoveNet SinglePose Lightning (iTest's weights, `public/models/movenet/`, ~4.7 MB) every 1.1 s for head-turn corroboration (forward < 0.25, away > 0.33). Optional: if it fails to load, landmarks alone are used.
+- **Primary object checks (iTest values):** loop 1000 → **700 ms**; person 0.55 for presence and multi-person count (was 0.65 for count); phone 0.35; extra device 0.35 (was 0.50); sustain no-face 5 → **3** reads, multi-person 3 → **2**, phone **2**, extra device **3**; re-count cooldown for a still-active flag 10 s → **30 s** (all exam-loop flags).
+- **Secondary (phone) camera:** keeps its own rules; tick counts re-scaled so wall-clock timing is unchanged under the 700 ms loop (no-face 7 ticks ≈ 5 s, multi-person 3 ≈ 2 s, frozen feed 6 ≈ 4 s; face-check streak 4 ≈ 3 s).
+- **Dev fix:** model URLs now use Vite's base path, so models load in local dev (they were requested from `/360poc/models/*` and got the HTML page). Production URLs unchanged.
+- **Files changed:** `apps/web/src/hooks/useDetectionLoop.ts`, `apps/web/src/lib/constants.ts`, `apps/web/src/lib/detection.ts`, `apps/web/src/App.tsx` (debug panel), `apps/web/public/models/movenet/*` (new).
+- **Not verified:** live behaviour with a real candidate and paired phone; MoveNet adds CPU on the laptop (iTest runs the same models). Server, proctor, Android unchanged.
+- **Revert:** `git revert` this commit.
+
 ## android-0.4.0 — 2026-12-05 — Android Phase 3: face check + exam monitoring
 
 - **What & why:** Implements Phase 3 from `plan.md`. After the room scan passes, the app switches to the front camera for the face check (angle verification + person-presence gate), then enters continuous exam monitoring with violation detection, flag emission, and alert banners.

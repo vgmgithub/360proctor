@@ -39,7 +39,7 @@ import {
   FLAG_CONFIG, FLAG_ALERT_MESSAGE, FLAG_TYPES, FLAG_THRESHOLDS_LS_KEY,
   EXAM_FLAG_DEBOUNCE_MS, FLAG_CLEAR_RESET_TICKS,
   ANGLE_EYERATIO_GAP, ANGLE_SAMPLE_WINDOW, ANGLE_MIN_SAMPLES, ANGLE_CONFIRM_TIMEOUT_MS, ANGLE_SAMPLE_INTERVAL_MS,
-  LOOKING_AWAY_PITCH_DOWN_DELTA, LOOKING_AWAY_PITCH_UP_DELTA,
+  LA_YAW_DELTA, LA_PITCH_DELTA, DETECT_FLAG_COOLDOWN_MS,
   FACING_PHONE_MS, FRONTAL_EYE_RATIO, FRONTAL_RATIO_MARGIN,
   NO_FACE_SUSTAIN_TICKS, MULTI_FACE_SUSTAIN_TICKS, MULTI_FACE_MIN_SCORE, PERSON_MERGE_IOU, PERSON_MERGE_CONTAIN,
   MULTI_FACE_MIN_SCORE_SEC, PERSON_MERGE_IOU_SEC, PERSON_MERGE_CONTAIN_SEC, MULTI_FACE_SUSTAIN_TICKS_SEC,
@@ -788,7 +788,7 @@ function PrimaryView() {
               <hr className="debug-panel__hr" />
               <div className="debug-panel__row"><span>Primary pitch</span><b>{fmtYaw(debugVals.pPitch)}</b></div>
               <div className="debug-panel__row"><span>pitch baseline</span><b>{fmtYaw(debugVals.pitchBase)}</b></div>
-              <div className="debug-panel__row"><span>down / up Δ</span><b>{LOOKING_AWAY_PITCH_DOWN_DELTA} / {LOOKING_AWAY_PITCH_UP_DELTA}</b></div>
+              <div className="debug-panel__row"><span>away Δ yaw / pitch (iTest)</span><b>{LA_YAW_DELTA} / {LA_PITCH_DELTA}</b></div>
               <div className="debug-panel__row"><span>looking away</span>
                 <b style={{ color: lookingAway ? 'var(--err)' : 'var(--ok)' }}>
                   {lookingAway ? (lookingAwayDir ?? 'YES') : 'no'}
@@ -814,7 +814,7 @@ function PrimaryView() {
                     </b>
                   </div>
                   <hr className="debug-panel__hr" />
-                  <div className="debug-panel__row"><span>Debounce</span><b>{EXAM_FLAG_DEBOUNCE_MS / 1000}s</b></div>
+                  <div className="debug-panel__row"><span>Cooldown</span><b>{DETECT_FLAG_COOLDOWN_MS / 1000}s</b></div>
 
                   {/* v3.5.35 — live per-camera inputs: WHY is this flag firing/not
                       firing right now, not just the after-the-fact counter above.
