@@ -26,6 +26,47 @@ Reverse-chronological log of changes. Every change is snapshotted into `backups/
 
 ---
 
+## android-0.4.0 — 2026-12-05 — Android Phase 3: face check + exam monitoring
+
+- **What & why:** Implements Phase 3 from `plan.md`. After the room scan passes, the app switches to the front camera for the face check (angle verification + person-presence gate), then enters continuous exam monitoring with violation detection, flag emission, and alert banners.
+- **Face check (`monitor/FaceCheckViewModel.kt` + `FaceCheckScreen.kt`):**
+  - MediaPipe Face Landmarker (`FaceLandmarkerHelper.kt`) extracts `eyeRatio` (inter-eye span ÷ face-box width) and head-pose yaw from every front-camera frame.
+  - Angle check: phone's own eyeRatio < `FRONTAL_EYE_RATIO` (0.20) = "different angle" (pass); frontal = emits eyeRatio over `session:faceAlert` so the primary can run the gap comparison. Rolling majority vote (window 5, min 3 samples, cadence 900 ms). 9 s null-verdict fallback; 25 s same-angle give-up — both unverified (honesty layer, per ANGLE_VALIDATION.md §4).
+  - Person streak: 3 consecutive ticks of face-detected before "Ready" is shown.
+  - Phone-moved IMU: `TYPE_ROTATION_VECTOR` heading deviation ≥ 20° during exam → resets angle check state (v3.5.41 rule — physical move voids all prior trust).
+- **Exam monitoring (`monitor/ExamMonitorViewModel.kt` + `ExamMonitorScreen.kt`):**
+  - 1 Hz detection tick (matches web's cadence — sustain counts mean the same thing).
+  - `no_face`: face absent ≥ 5 consecutive ticks → `exam:flag no_face` (secondary body-only rule — CORE_PRINCIPLES.md §1).
+  - `multi_face`: de-duplicated person count ≥ 2 for ≥ 2 consecutive ticks (IoU 0.55 + containment 0.80 merge) → `exam:flag multi_face`.
+  - `mobile_detected` / `laptop_detected`: ML Kit object detection (stream mode) feeds object lists per tick.
+  - Debounce: same flag + source silent for `EXAM_FLAG_DEBOUNCE_MS` (10 s); `FLAG_CLEAR_RESET_TICKS` (2) clear ticks resets debounce.
+  - Frozen feed: stale frame counter ≥ 4 ticks → `session:roomPaused { active: true }`, secondary flags suppressed.
+  - Receives `session:closed`, `session:lookingAway`, `session:roomPaused`, `session:faceAlert` from server.
+  - Alert banners per active violation; terminated screen on `session:closed`.
+- **Navigation (`ui/NavGraph.kt`):** Pairing → Scan → Face Check → Exam → Terminated, with foreground service started on pair, stopped on restart.
+- **Model asset:** `app/src/main/assets/face_landmarker.task` (MediaPipe, ~6 MB). Not committed — download once per dev machine (see README).
+- **Revert:** `git revert` this commit.
+
+## android-0.3.0 — 2026-12-05 — Android Phase 1+2: pairing (QR scan, socket) + 360° room scan
+
+- **What & why:** Implements Phases 1 and 2 from `plan.md`. The Android secondary app can now pair with the primary by scanning the exam QR code (ML Kit barcode), join the session via Socket.IO, perform a 10-second 360° room scan using the rear camera, and upload structured scan evidence to the server.
+- **Phase 1 — Pairing:**
+  - `pairing/SocketManager.kt` — thin Socket.IO wrapper (reconnect, auth token).
+  - `pairing/PairingViewModel.kt` — manages connecting → paired → terminated state.
+  - `pairing/QrScanScreen.kt` — ML Kit QR scanner with CameraX (rear cam), decodes `?sid=&tok=` from the exam URL.
+  - `pairing/PairingScreen.kt` — Compose screen wiring QR scan → pairing flow.
+- **Phase 2 — 360° Room Scan:**
+  - `scan/ScanConstants.kt` — all detection constants, mirroring `ANDROID_DETECTION_SPEC.md §5` at v3.5.42.
+  - `scan/ScanDetection.kt` — pure algorithms: `HeadingBinTracker` (10° bins, oscillation-immune), `ScreenObjectTracker` (Layer 3 cross-frame identity), `SceneDiversityTracker` (16×12 grayscale signature), `ThreatAccumulator` (persistence filter), `iou`/`containment`/`distinctObjects`, `frameSignature`/`signatureDistance`.
+  - `scan/ScanViewModel.kt` — 10 s scan orchestration: rotation sensor (`TYPE_ROTATION_VECTOR`), 300 ms ML Kit detection cycles, 8 Hz heading stream to primary, scene diversity, screen tracker, laptop-must-be-seen check, phone-side pass gates (rotation coverage ≥ 270° distinct bins, scene diversity ≥ 5 distinct scenes), HTTP POST evidence JSON to `/api/recordings/:sessionId/scan-android`.
+  - `scan/ScanScreen.kt` — Compose screen with CameraX rear camera preview, ML Kit object detection (stream mode, COCO labels), state-driven overlay UI (waiting → ready → scanning → uploading → passed/issues/error).
+- **Service & navigation:**
+  - `service/ExamForegroundService.kt` — foreground service (`foregroundServiceType="camera"`) to keep the process alive on screen-off.
+  - `ui/NavGraph.kt` — Compose Navigation: Pairing → Scan → (Phase 3 placeholder).
+- **Server:** `server/src/routes/recordings.ts` — new `POST /api/recordings/:sessionId/scan-android` endpoint; accepts the structured JSON evidence, saves to `recordings/:sid/scan-android.json`, emits `ROOM_SCAN_DONE` to room + proctors (same as the WebM path, so the primary's state machine is unchanged).
+- **Dependencies added:** CameraX 1.3.4, ML Kit barcode + object-detection 17.x, Socket.IO Java client 2.1.0, OkHttp 4.12.0, WorkManager 2.9.1, Hilt Work, Navigation Compose, Accompanist Permissions.
+- **Revert:** `git revert` this commit.
+
 ## android-0.1.0 — 2026-12-05 — Android Phase 0: project scaffold + wire contract + detection spec
 - **What & why:** first step of `plan.md` (native Android secondary app). Adds the Gradle/Compose/Hilt project at `apps/android`, Kotlin mirrors of the socket contract, a single detection spec shared by web and Android, and CI. No behaviour change to web, server or proctor.
 - **Files added:** `apps/android/**` (settings/build scripts, version catalog, manifest + debug cleartext config, `ProctorApp`, `MainActivity`, `HomeScreen` shell, `AppConfig` DI, `shared/Payloads.kt`, generated `shared/SocketEvents.kt`, `WireContractTest`); `scripts/gen-kotlin-events.mjs` (generates/checks `SocketEvents.kt` from `packages/shared/src/events.ts`); `docs/ANDROID_DETECTION_SPEC.md`; `.github/workflows/android.yml`.

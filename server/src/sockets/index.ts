@@ -36,6 +36,7 @@ import {
   type PhoneMovedPayload,
 } from '@360/shared';
 import { verifyToken } from '../lib/token.js';
+import { verifyIntegrity } from '../lib/integrity.js';
 import { Session, Device, Pairing, SessionEvent, SessionFlag } from '../db/models/index.js';
 
 type RegisteredRole = Extract<DeviceRole, 'primary' | 'secondary'>;
@@ -43,6 +44,19 @@ type RegisteredRole = Extract<DeviceRole, 'primary' | 'secondary'>;
 // Socket.IO delivers binary as Buffer on the server side; override the shared types.
 type RoomScanServer       = Omit<RoomScanPayload,      'blob'>  & { blob:  Buffer };
 type RecordingChunkServer = Omit<RecordingChunkPayload, 'chunk'> & { chunk: Buffer };
+
+// ─── Semver helper (no dependency — only used for min-version gate) ──────────
+
+function semverLt(a: string, b: string): boolean {
+  const pa = a.replace(/[^0-9.]/g, '').split('.').map(Number);
+  const pb = b.replace(/[^0-9.]/g, '').split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    const na = pa[i] ?? 0, nb = pb[i] ?? 0;
+    if (na < nb) return true;
+    if (na > nb) return false;
+  }
+  return false;
+}
 
 // ─── Write-stream pool ────────────────────────────────────────────────────────
 // Keeps one fs.WriteStream open per (sessionId, role) — never blocks the event loop.
@@ -147,8 +161,31 @@ export function registerSocketHandlers(io: SocketIOServer): void {
     });
 
     // ── Session join ────────────────────────────────────────────────────────
-    socket.on(SocketEvents.SESSION_JOIN, async (payload: SessionJoinPayload) => {
+    socket.on(SocketEvents.SESSION_JOIN, async (payload: SessionJoinPayload & {
+      clientType?: string;
+      appVersion?: string;
+      integrityToken?: string;
+    }) => {
       try {
+        // Phase 5 — min-version gate for Android clients
+        const MIN_ANDROID_VERSION = process.env.MIN_ANDROID_VERSION ?? '0.5.0';
+        if (payload.clientType === 'android' && payload.appVersion) {
+          if (semverLt(payload.appVersion, MIN_ANDROID_VERSION)) {
+            socket.emit('session:error', { message: 'App update required', code: 'MIN_VERSION' });
+            socket.disconnect();
+            return;
+          }
+        }
+
+        // Phase 5 — optional Play Integrity verification
+        if (payload.clientType === 'android' && payload.integrityToken) {
+          const verdict = await verifyIntegrity(payload.integrityToken);
+          if (!verdict.ok) {
+            console.warn(`[socket] integrity failed session=${payload.token} verdict=${verdict.reason}`);
+            // Log but do not hard-block — pilot builds may not be on Play yet
+          }
+        }
+
         const { sessionId, role: tokenRole } = verifyToken(payload.token);
 
         socket.data.sessionId = sessionId;
@@ -262,19 +299,34 @@ export function registerSocketHandlers(io: SocketIOServer): void {
     });
 
     // ── Room scan blob ──────────────────────────────────────────────────────
-    // Secondary sends a single blob after the 10-second scan.
-    // Saved as scan.webm — proctor reviews via admin dashboard.
-    socket.on(SocketEvents.ROOM_SCAN_DONE, async (payload: RoomScanServer) => {
+    // PWA secondary sends a WebM blob; Android secondary sends JSON evidence (no blob).
+    socket.on(SocketEvents.ROOM_SCAN_DONE, async (payload: RoomScanServer & { via?: string; issues?: unknown }) => {
       try {
         const dir = path.join(REC_DIR, payload.sessionId);
         await fsPromises.mkdir(dir, { recursive: true });
-        await fsPromises.writeFile(path.join(dir, 'scan.webm'), payload.blob);
-        console.log(`[rec] scan saved session=${payload.sessionId} size=${payload.blob.byteLength}b`);
-        await SessionEvent.create({
-          sessionId: payload.sessionId,
-          eventType: 'room_scan_complete',
-          payload: { sizeBytes: payload.blob.byteLength },
-        }).catch(() => {});
+
+        if (payload.via === 'android') {
+          // Android path: save JSON evidence instead of a WebM blob
+          await fsPromises.writeFile(
+            path.join(dir, 'scan-android.json'),
+            JSON.stringify(payload, null, 2),
+          );
+          console.log(`[rec] android scan saved via socket session=${payload.sessionId}`);
+          await SessionEvent.create({
+            sessionId: payload.sessionId,
+            eventType: 'room_scan_complete',
+            payload: { via: 'android' },
+          }).catch(() => {});
+        } else {
+          await fsPromises.writeFile(path.join(dir, 'scan.webm'), payload.blob);
+          console.log(`[rec] scan saved session=${payload.sessionId} size=${payload.blob.byteLength}b`);
+          await SessionEvent.create({
+            sessionId: payload.sessionId,
+            eventType: 'room_scan_complete',
+            payload: { sizeBytes: payload.blob.byteLength },
+          }).catch(() => {});
+        }
+
         socket.to(`session:${payload.sessionId}`).emit(SocketEvents.ROOM_SCAN_DONE, { sessionId: payload.sessionId });
         io.to('proctors').emit(SocketEvents.ROOM_SCAN_DONE, { sessionId: payload.sessionId });
       } catch (err) {

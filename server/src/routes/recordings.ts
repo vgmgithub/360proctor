@@ -89,6 +89,49 @@ router.post(
   }
 );
 
+// POST /api/recordings/:sessionId/scan-android — receive structured scan JSON from the native Android app.
+// The Android secondary runs ML Kit on-device (not WebRTC → primary), so it sends a JSON evidence
+// object instead of a video blob. The server emits the same ROOM_SCAN_DONE event as the WebM path
+// so the primary's existing state machine is unchanged.
+router.post(
+  '/:sessionId/scan-android',
+  async (req, res) => {
+    const { sessionId } = req.params;
+    if (!/^[0-9a-f-]{36}$/i.test(sessionId)) {
+      return res.status(400).json({ error: 'bad sessionId' });
+    }
+    const body = req.body as Record<string, unknown> | undefined;
+    if (!body || typeof body !== 'object') {
+      return res.status(400).json({ error: 'empty body' });
+    }
+    try {
+      const dir = path.join(REC_DIR, sessionId);
+      await fsPromises.mkdir(dir, { recursive: true });
+      await fsPromises.writeFile(
+        path.join(dir, 'scan-android.json'),
+        JSON.stringify(body, null, 2),
+      );
+      console.log(`[rec] android scan saved session=${sessionId}`);
+
+      await SessionEvent.create({
+        sessionId,
+        eventType: 'room_scan_complete',
+        payload: { via: 'android', rotation_coverage_deg: body['rotation_coverage_deg'], distinct_scenes: body['distinct_scenes'] },
+      }).catch((e) => console.error('[rec] event persist failed:', e));
+
+      if (_io) {
+        _io.to(`session:${sessionId}`).emit(SocketEvents.ROOM_SCAN_DONE, { sessionId });
+        _io.to('proctors').emit(SocketEvents.ROOM_SCAN_DONE, { sessionId });
+      }
+
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[rec] android scan save failed:', err);
+      return res.status(500).json({ error: 'save failed' });
+    }
+  }
+);
+
 // GET /api/recordings/:sessionId — list files
 router.get('/:sessionId', (req, res) => {
   const { sessionId } = req.params;

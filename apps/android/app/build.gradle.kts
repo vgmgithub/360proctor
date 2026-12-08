@@ -15,8 +15,8 @@ android {
         applicationId = "com.sify.proctor360"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-phase0"
+        versionCode = 6
+        versionName = "1.0.0-beta"
 
         // Server endpoints mirror apps/web/.env.production. Override per build type below.
         buildConfigField("String", "SERVER_URL", "\"https://saasdemo.sifyitest.com\"")
@@ -27,10 +27,11 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            // 10.0.2.2 = host machine from the Android emulator (local `npm run dev:server`).
-            buildConfigField("String", "SERVER_URL", "\"http://10.0.2.2:4000\"")
-            buildConfigField("String", "SOCKET_PATH", "\"/socket.io/\"")
-            buildConfigField("String", "API_BASE", "\"http://10.0.2.2:4000/api\"")
+            // Live server — matches saasdemo.sifyitest.com/360poc/ dashboard.
+            // Change to "http://192.168.1.24:4000" / "/socket.io/" for local dev server.
+            buildConfigField("String", "SERVER_URL", "\"https://saasdemo.sifyitest.com\"")
+            buildConfigField("String", "SOCKET_PATH", "\"/360poc/socket.io/\"")
+            buildConfigField("String", "API_BASE", "\"https://saasdemo.sifyitest.com/360poc/api\"")
         }
         release {
             isMinifyEnabled = true
@@ -65,6 +66,44 @@ dependencies {
     ksp(libs.hilt.compiler)
 
     implementation(libs.kotlinx.serialization.json)
+
+    // CameraX
+    implementation(libs.camerax.core)
+    implementation(libs.camerax.camera2)
+    implementation(libs.camerax.lifecycle)
+    implementation(libs.camerax.view)
+    implementation(libs.camerax.video)
+
+    // ML Kit — QR + object detection
+    implementation(libs.mlkit.barcode)
+    implementation(libs.mlkit.od)
+    implementation(libs.mlkit.od.custom)
+
+    // Socket.IO
+    implementation(libs.socketio.client) {
+        exclude(group = "org.json", module = "json")
+    }
+
+    // WorkManager
+    implementation(libs.workmanager.ktx)
+    implementation(libs.hilt.work)
+    ksp(libs.hilt.work.compiler)
+
+    // Navigation
+    implementation(libs.navigation.compose)
+    implementation(libs.hilt.navigation.compose)
+
+    // Accompanist permissions
+    implementation(libs.accompanist.permissions)
+
+    // MediaPipe Face Landmarker (face check + angle validation)
+    implementation(libs.mediapipe.tasks.vision)
+
+    // Play Integrity (Phase 5)
+    implementation(libs.play.integrity)
+
+    // WebRTC — room camera streaming to primary dashboard
+    implementation(libs.webrtc.android)
 
     testImplementation(libs.junit)
 }
