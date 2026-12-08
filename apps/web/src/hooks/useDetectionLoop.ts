@@ -864,10 +864,10 @@ export function useDetectionLoop(p: DetectionLoopParams): void {
                   !!sPose &&
                   sPose.eyeRatio >= DIRECT_EYE_RATIO &&            // phone sees the face square-on…
                   Math.abs(sPose.yaw) <= DIRECT_MAX_YAW &&         // …nose centred, not turned
-                  // Laptop sees a profile OR loses the face (a full turn to the phone
-                  // usually defeats the laptop's face detector). Looking up/down/
-                  // elsewhere is excluded by the square-on test on the PHONE above.
-                  !(pPose && pPose.frontal) &&
+                  // v3.5.49: no absolute test on the laptop — the phone's camera is
+                  // off to one side, so a look at the phone still leaves a 3/4 face
+                  // on the laptop. The RELATIVE test below decides: the phone must
+                  // see the face clearly more head-on than the laptop does.
                   (phoneEyeR - laptopEyeR) > DIRECT_RATIO_MARGIN;  // phone clearly more frontal
                 if (facingNow) {
                   if (p.secFacingSinceRef.current === 0) p.secFacingSinceRef.current = now;
